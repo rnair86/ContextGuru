@@ -24,8 +24,4 @@
     <InternalsVisibleTo Include="ContextGuru.Tests" />
   </ItemGroup>
 
-  <ItemGroup>
-    <EmbeddedResource Include="Install/Templates/*.md" />
-  </ItemGroup>
-
 </Project>

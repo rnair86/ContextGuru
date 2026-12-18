@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 
-namespace ContextGuru.Install;
+namespace ContextGuru.Core.Install;
 
 public static class TemplateRenderer
 {
@@ -13,7 +13,7 @@ public static class TemplateRenderer
 
     private static string LoadTemplate(string commandName)
     {
-        var resourceName = $"ContextGuru.Install.Templates.{commandName}.md";
+        var resourceName = $"ContextGuru.Core.Install.Templates.{commandName}.md";
         using var stream = typeof(TemplateRenderer).Assembly.GetManifestResourceStream(resourceName)
             ?? throw new ArgumentException("Unknown command.", nameof(commandName));
         using var reader = new StreamReader(stream);

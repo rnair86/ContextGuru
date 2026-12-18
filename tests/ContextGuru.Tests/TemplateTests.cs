@@ -1,4 +1,4 @@
-using ContextGuru.Install;
+using ContextGuru.Core.Install;
 
 namespace ContextGuru.Tests;
 
