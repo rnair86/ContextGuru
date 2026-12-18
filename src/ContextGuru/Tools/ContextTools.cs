@@ -4,6 +4,7 @@ using ContextGuru.Core.Models;
 using ContextGuru.Core.Projects;
 using ContextGuru.Core.Storage;
 using ContextGuru.Core.Template;
+using ContextGuru.Infrastructure.Projects;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -27,6 +28,8 @@ public sealed class ContextTools(IContextStore store, IStartupMigration migratio
 
     // Long enough for a slow client, short enough that a silent one cannot hang a tool call.
     static readonly TimeSpan RootsTimeout = TimeSpan.FromSeconds(5);
+
+    static readonly FileSystemProjectResolver ProjectResolver = new();
 
     const string ProjectPathHelp = "Absolute path of the project folder. Pass the current working folder.";
 
@@ -186,7 +189,7 @@ public sealed class ContextTools(IContextStore store, IStartupMigration migratio
         try
         {
             var result = await server.RequestRootsAsync(new ListRootsRequestParams(), timeout.Token);
-            return ProjectResolver.RootPathsFromUris(result.Roots.Select(r => r.Uri));
+            return ProjectKey.RootPathsFromUris(result.Roots.Select(r => r.Uri));
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {

@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
-using ContextGuru.Core.Projects;
 using ContextGuru.Core.Storage;
+using ContextGuru.Infrastructure.Projects;
 using ContextGuru.Infrastructure.Storage;
 using Microsoft.Data.Sqlite;
 
@@ -8,6 +8,8 @@ namespace ContextGuru.Tests;
 
 public class DoctorTests
 {
+    static readonly FileSystemProjectResolver ProjectResolver = new();
+
     static readonly string[] ExpectedKeys =
     [
         "version",

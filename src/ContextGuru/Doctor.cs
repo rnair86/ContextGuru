@@ -1,7 +1,6 @@
 using System.Reflection;
-using ContextGuru.Core.Models;
-using ContextGuru.Core.Projects;
-using ContextGuru.Core.Storage;
+using ContextGuru.Core.Operations;
+using ContextGuru.Infrastructure.Projects;
 using ContextGuru.Infrastructure.Storage;
 
 namespace ContextGuru;
@@ -9,23 +8,23 @@ namespace ContextGuru;
 /// <summary>Runs non-mutating environment and database diagnostics for --doctor.</summary>
 public static class Doctor
 {
-    public static int Run(string dbPath, string workingFolder, TextWriter output)
+    public static int Run(string dbPath, string workingFolder, TextWriter output) =>
+        Run(dbPath, workingFolder, output, new DiagnosticsRunner(new FileSystemProjectResolver(), new SqliteDatabaseDiagnostics()));
+
+    public static int Run(string dbPath, string workingFolder, TextWriter output, DiagnosticsRunner runner)
     {
-        var diagnostics = new SqliteDatabaseDiagnostics();
-        var project = ProjectResolver.Resolve(null, [], workingFolder);
-        var schemaCheck = diagnostics.CheckSchemaVersion(dbPath);
-        var writeCheck = diagnostics.CheckWriteLock(dbPath);
+        var report = runner.Run(ReadVersion(), dbPath, workingFolder);
 
         string[] lines =
         [
-            VersionLine(),
-            $"database path: {dbPath}",
-            schemaCheck.Line,
-            $"project name: {project.Name}",
-            $"project path: {project.Path}",
-            $"project source: {project.Source.ToString().ToLowerInvariant()}",
-            GitFoundLine(project),
-            writeCheck.Line,
+            $"version: {report.Version}",
+            $"database path: {report.DatabasePath}",
+            report.SchemaCheck.Line,
+            $"project name: {report.Project.Name}",
+            $"project path: {report.Project.Path}",
+            $"project source: {report.Project.Source.ToString().ToLowerInvariant()}",
+            $".git found: {(report.GitFound ? "yes" : "no")}",
+            report.WriteCheck.Line,
         ];
 
         foreach (var line in lines)
@@ -33,21 +32,13 @@ public static class Doctor
             output.WriteLine(line);
         }
 
-        return schemaCheck.Ok && writeCheck.Ok ? 0 : 1;
+        return report.IsHealthy ? 0 : 1;
     }
 
-    static string VersionLine()
+    static string ReadVersion()
     {
         var info = typeof(Doctor).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
         var plus = info.IndexOf('+', StringComparison.Ordinal);
-        var version = plus >= 0 ? info[..plus] : info;
-        return $"version: {version}";
-    }
-
-    static string GitFoundLine(ProjectInfo project)
-    {
-        var git = Path.Combine(project.Path, ".git");
-        var found = Directory.Exists(git) || File.Exists(git);
-        return $".git found: {(found ? "yes" : "no")}";
+        return plus >= 0 ? info[..plus] : info;
     }
 }
