@@ -1,5 +1,8 @@
 using ContextGuru;
+using ContextGuru.Core.Operations;
+using ContextGuru.Core.Projects;
 using ContextGuru.Core.Storage;
+using ContextGuru.Infrastructure.Projects;
 using ContextGuru.Infrastructure.Storage;
 using ContextGuru.Install;
 using ContextGuru.Tools;
@@ -43,8 +46,12 @@ var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSetti
 ConfigureLogging(builder, dbPath);
 builder.Services.AddMcpServer().WithStdioServerTransport().WithTools<ContextTools>();
 // Always registered so the tools can be built. With no usable path the store is never used: tools return the faulted migration first.
+builder.Services.AddSingleton<IProjectResolver, FileSystemProjectResolver>();
+builder.Services.AddSingleton<IDatabaseDiagnostics, SqliteDatabaseDiagnostics>();
 builder.Services.AddSingleton<IContextStore>(new SqliteContextStore(dbPath ?? "", TimeProvider.System));
 builder.Services.AddSingleton<IStartupMigration>(migration);
+builder.Services.AddSingleton<ContextOperations>();
+builder.Services.AddSingleton<DiagnosticsRunner>();
 
 var host = builder.Build();
 var logger = host.Services.GetRequiredService<ILogger<SqliteStartupMigration>>();

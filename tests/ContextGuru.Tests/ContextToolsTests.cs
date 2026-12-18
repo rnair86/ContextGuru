@@ -1,5 +1,6 @@
 using ContextGuru.Core.Models;
-using ContextGuru.Core.Storage;
+using ContextGuru.Core.Operations;
+using ContextGuru.Infrastructure.Projects;
 using ContextGuru.Infrastructure.Storage;
 using ContextGuru.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -18,10 +19,11 @@ public class ContextToolsTests
         var repo = dir.Sub("repo");
         var db = Path.Combine(dir.Path, "c.db");
         var migration = new SqliteStartupMigration(db);
-        // The migration is already complete, so only the tool's own cancellation check can stop the save.
+        // The migration is already complete, so only the operation's own cancellation check can stop the save.
         await migration.Completion;
         var store = new SqliteContextStore(db, TimeProvider.System);
-        var tools = new ContextTools(store, migration, NullLogger<ContextTools>.Instance);
+        var operations = new ContextOperations(store, migration, new FileSystemProjectResolver());
+        var tools = new ContextTools(operations, NullLogger<ContextTools>.Instance);
         using var cts = new CancellationTokenSource();
         await cts.CancelAsync();
 
