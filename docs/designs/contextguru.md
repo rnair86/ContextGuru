@@ -53,7 +53,7 @@ The proposed solution is one command per action in each agent, backed by a share
 
 ## Open Questions
 
-*   **Command mechanism per agent**: Answered by the spike (`docs/spike.md`). Claude Code uses `.claude/commands/<name>.md` run as `/<name>` with `$ARGUMENTS`. Cursor uses `.cursor/commands/<name>.md` run as `/<name>`. Codex uses a skill, `.agents/skills/<name>/SKILL.md`, run as `$<name>`; its custom prompts are deprecated. Codex and Cursor have no argument placeholder, so the model reads the text after the command name.
+*   **Command mechanism per agent**: Answered by the spike (spike notes, kept outside the repo). Claude Code uses `.claude/commands/<name>.md` run as `/<name>` with `$ARGUMENTS`. Cursor uses `.cursor/commands/<name>.md` run as `/<name>`. Codex uses a skill, `.agents/skills/<name>/SKILL.md`, run as `$<name>`; its custom prompts are deprecated. Codex and Cursor have no argument placeholder, so the model reads the text after the command name.
 *   **Project path source**: Answered by the spike. Only Claude Code supports MCP roots. Codex and Cursor start the server in the project folder, so the `projectPath` argument and the working folder cover them. All three passed the folder through a custom command.
 *   **Size caps**: Still open. The values in the Handoff template section remain proposals.
 *   **Install step**: Answered by the spike and Task 13. MCP config is JSON `mcpServers` for Claude Code (`.mcp.json`, `~/.claude.json`) and Cursor (`.cursor/mcp.json`, `~/.cursor/mcp.json`), and TOML `[mcp_servers.<name>]` in `~/.codex/config.toml` for Codex. No TOML package is needed, since the installer runs `codex mcp add` and `codex mcp remove` (see Installation). A marker comment works on the first line of a command file and after the skill front matter.
@@ -61,7 +61,7 @@ The proposed solution is one command per action in each agent, backed by a share
 
 ### Spike
 
-The server will be built. The spike checks that each agent can run a custom command that passes the agent folder to a tool, and records each agent's command location and argument syntax in `docs/spike.md`. The installer and the tool names are fixed only after the spike. An agent that fails the check is dropped from version 1 or relies on the MCP roots and server working folder fallbacks. The threshold for proceeding is at least two of the three agents.
+The server will be built. The spike checks that each agent can run a custom command that passes the agent folder to a tool, and records each agent's command location and argument syntax in the spike notes. The installer and the tool names are fixed only after the spike. An agent that fails the check is dropped from version 1 or relies on the MCP roots and server working folder fallbacks. The threshold for proceeding is at least two of the three agents.
 
 ## Critical User Journeys (CUJs)
 
@@ -256,7 +256,7 @@ The server logs through `Microsoft.Extensions.Logging` at Information level, and
 *   **Marker**: the first line of each command file is `<!-- contextguru:managed v1 -->`. In a Codex skill it is the first line after the front matter. `AgentTargets` holds the marker and where it goes. `install` updates marked files and `uninstall` removes only marked files.
 *   **Registration**: the server entry is named `contextguru`, with the command `contextguru` (the tool command on the PATH) and no arguments. For Claude Code and Cursor (JSON), the installer parses the agent's configuration, adds or replaces only that entry, keeps every other key, and writes to a temp file and moves it into place. If the configuration cannot be parsed, it changes nothing and prints why. If the file is missing, it creates one with only that entry. JSON uses `System.Text.Json.Nodes`.
 *   **Codex registration**: the configuration is TOML, and the installer lets the Codex CLI edit it, so no TOML package is used. It runs `codex mcp add contextguru -- contextguru` or `codex mcp remove contextguru`, with `CODEX_HOME` always set to the folder of the target configuration. `codex` must be on the PATH, and is started by its absolute path. Install first runs `codex mcp get contextguru --json` and skips `add` if the entry is already a stdio server that runs `contextguru` with no arguments. Output it cannot read is an error. If Codex rejects the configuration, the installer changes nothing and prints why.
-*   **Codex exception to "keeps every other key"**: when Codex writes the file, it rewrites every `[mcp_servers.*]` table. Comments in or directly above those tables and keys that Codex version does not know are lost, also for other servers. An empty `args = []` is dropped, number format and table order can change, CRLF becomes LF, and a custom Windows ACL is lost. The author accepted this, and the backup keeps the original content. `docs/spike.md` section 6 has the observed results.
+*   **Codex exception to "keeps every other key"**: when Codex writes the file, it rewrites every `[mcp_servers.*]` table. Comments in or directly above those tables and keys that Codex version does not know are lost, also for other servers. An empty `args = []` is dropped, number format and table order can change, CRLF becomes LF, and a custom Windows ACL is lost. The author accepted this, and the backup keeps the original content. The spike notes (section 6) have the observed results.
 *   **Backups**: a file or configuration that the installer did not create is copied to `<file>.bak` first. If that exists, it uses `<file>.bak.1`, `.bak.2` and so on, and never overwrites a backup, with one accepted exception: two installs at the same moment can pick the same name, and the second then overwrites the first backup. For Codex, the backup is made before `add` or `remove` and deleted again if the configuration did not change.
 *   **Upgrade and uninstall**: upgrading the tool means running `install` again, which rewrites the command files. Uninstall removes only the marked files and the `contextguru` entry, and leaves the database.
 *   **Placeholders**: `{{tool}}` is the tool name as that agent addresses it, `{{args}}` is the agent's argument placeholder, and `{{agent}}` is `claude`, `codex` or `cursor`, sent as `agent`. The spike may add to this list.
@@ -343,7 +343,7 @@ The work runs in phases. Each phase ends with a command that must pass before th
 
 | Phase | Items | Done when |
 |-------|-------|-----------|
-| 0. Spike | 1 | `docs/spike.md` records pass or fail for each agent, and at least two of three pass. If an agent fails, its installer entry and its manual acceptance run are dropped. |
+| 0. Spike | 1 | The spike notes record pass or fail for each agent, and at least two of three pass. If an agent fails, its installer entry and its manual acceptance run are dropped. |
 | 1. Skeleton | 2-8, 15, 23 | The solution, build settings and three empty projects exist, and `dotnet build` passes. |
 | 2. Core with tests | 9-14, 24-27 | `dotnet test` passes for the resolver, the template checker, the store and the migrations. |
 | 3. Tool project | 16-19, 28-29, 31 | The stdio tests pass and `contextguru --doctor` runs. |
@@ -384,7 +384,7 @@ Exceptions thrown by the store: DatabaseBusyException, SchemaTooNewException(fou
 
 ### Files to create or modify
 
-#### 1. `docs/spike.md` (Create)
+#### 1. Spike notes (Create, kept outside the repo)
 
 *   **Type**: Documentation of spike results.
 *   **Proposed Changes**: Records the result for Claude Code, Codex and Cursor on Windows. For each agent: pass or fail (a pass means a custom command can pass the agent folder to a tool) and, for each failure, the decision to drop the agent from version 1 or rely on the MCP roots and server working folder fallbacks. Also records, per agent: MCP roots support, the server working folder used when the server starts, the command file location and name form, argument syntax, whether a command works without a prefix such as `/prompts:`, the MCP config file format, and where a marker comment can go.
@@ -419,7 +419,7 @@ Exceptions thrown by the store: DatabaseBusyException, SchemaTooNewException(fou
 #### 5. `Directory.Packages.props` (Create)
 
 *   **Type**: Central package versions.
-*   **Proposed Changes**: Holds the exact version of every package. The spike fills it in and records the same versions in `docs/spike.md`. If `ModelContextProtocol` has no stable release, it uses the newest pre-release.
+*   **Proposed Changes**: Holds the exact version of every package. The spike fills it in and records the same versions in the spike notes. If `ModelContextProtocol` has no stable release, it uses the newest pre-release.
 
 #### 6. `.editorconfig` (Create)
 
@@ -507,7 +507,7 @@ Exceptions thrown by the store: DatabaseBusyException, SchemaTooNewException(fou
 #### 21. `src/ContextGuru/Install/AgentTargets.cs` (Create)
 
 *   **Type**: Per-agent data.
-*   **Proposed Changes**: For Claude Code, Codex and Cursor: the config file and format, the command folder, file extension, argument placeholder, how the tool name is addressed, and the marker comment form. Values come from `docs/spike.md`.
+*   **Proposed Changes**: For Claude Code, Codex and Cursor: the config file and format, the command folder, file extension, argument placeholder, how the tool name is addressed, and the marker comment form. Values come from the spike notes.
 
 #### 22. Command file templates (Create, four files)
 
