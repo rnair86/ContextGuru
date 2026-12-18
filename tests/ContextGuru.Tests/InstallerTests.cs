@@ -77,7 +77,6 @@ public class InstallerTests
     [Theory]
     [InlineData("claude")]
     [InlineData("cursor")]
-    [InlineData("codex")]
     public void Install_Twice_ChangesNothing(string agent)
     {
         using var dir = new TempDir();
@@ -97,10 +96,12 @@ public class InstallerTests
         Assert.Empty(Backups(dir));
     }
 
+    [Fact, Trait("Category", "CodexCli")]
+    public void Install_Codex_Twice_ChangesNothing() => Install_Twice_ChangesNothing("codex");
+
     [Theory]
     [InlineData("claude")]
     [InlineData("cursor")]
-    [InlineData("codex")]
     public void Install_UnmarkedCommandFile_IsBackedUpToBak_ThenBak1_ThenBak2(string agent)
     {
         using var dir = new TempDir();
@@ -119,6 +120,10 @@ public class InstallerTests
         Assert.Equal("mine3", File.ReadAllText(save + ".bak.2"));
         Assert.Equal(3, Backups(dir).Length);
     }
+
+    [Fact, Trait("Category", "CodexCli")]
+    public void Install_Codex_UnmarkedCommandFile_IsBackedUpToBak_ThenBak1_ThenBak2() =>
+        Install_UnmarkedCommandFile_IsBackedUpToBak_ThenBak1_ThenBak2("codex");
 
     [Theory]
     [InlineData("claude")]
@@ -183,7 +188,6 @@ public class InstallerTests
     [Theory]
     [InlineData("claude")]
     [InlineData("cursor")]
-    [InlineData("codex")]
     public void Install_SymlinkedCommandFile_UpdatesTheTarget_KeepsTheLink(string agent)
     {
         using var dir = new TempDir();
@@ -198,6 +202,10 @@ public class InstallerTests
         Assert.Equal(TemplateRenderer.Render("save-context", target), File.ReadAllText(real));
         Assert.Equal("mine", File.ReadAllText(real + ".bak"));
     }
+
+    [Fact, Trait("Category", "CodexCli")]
+    public void Install_Codex_SymlinkedCommandFile_UpdatesTheTarget_KeepsTheLink() =>
+        Install_SymlinkedCommandFile_UpdatesTheTarget_KeepsTheLink("codex");
 
     [Theory]
     [InlineData("claude")]
@@ -546,7 +554,6 @@ public class InstallerTests
     [Theory]
     [InlineData("claude")]
     [InlineData("cursor")]
-    [InlineData("codex")]
     public void Uninstall_Twice_ChangesNothing(string agent)
     {
         using var dir = new TempDir();
@@ -562,10 +569,12 @@ public class InstallerTests
         Assert.All(Files(dir), f => Assert.Equal(Old, File.GetLastWriteTimeUtc(f)));
     }
 
+    [Fact, Trait("Category", "CodexCli")]
+    public void Uninstall_Codex_Twice_ChangesNothing() => Uninstall_Twice_ChangesNothing("codex");
+
     [Theory]
     [InlineData("claude")]
     [InlineData("cursor")]
-    [InlineData("codex")]
     public void Uninstall_MissingConfig_CreatesNothing(string agent)
     {
         using var dir = new TempDir();
@@ -575,6 +584,9 @@ public class InstallerTests
         Assert.Equal(0, code);
         Assert.Empty(Directory.GetFileSystemEntries(dir.Path));
     }
+
+    [Fact, Trait("Category", "CodexCli")]
+    public void Uninstall_Codex_MissingConfig_CreatesNothing() => Uninstall_MissingConfig_CreatesNothing("codex");
 
     // Stub codex for tests that must not reach a real one. Each call appends CODEX_HOME, the current folder and the arguments
     // to calls.txt next to it. "mcp get" prints getOutput and exits with getExit (1: not registered). Any other call prints to stdout,
@@ -876,7 +888,7 @@ public class InstallerTests
     }
 
     // The tests below run the real codex. It is safe because the installer always sets CODEX_HOME to a folder under the TempDir.
-    [Fact]
+    [Fact, Trait("Category", "CodexCli")]
     public void Install_Codex_AddsTable_AndWritesMarkedSkills()
     {
         using var dir = new TempDir();
@@ -899,7 +911,7 @@ public class InstallerTests
         Assert.DoesNotContain(Files(dir), f => f.EndsWith(".tmp", StringComparison.Ordinal));
     }
 
-    [Fact]
+    [Fact, Trait("Category", "CodexCli")]
     public void Install_Codex_KeepsOtherTablesAndComments_AcrossUninstall()
     {
         using var dir = new TempDir();
@@ -924,7 +936,7 @@ public class InstallerTests
         }
     }
 
-    [Fact]
+    [Fact, Trait("Category", "CodexCli")]
     public void Install_Codex_ExistingConfig_IsBackedUp_AndNotAgainWhenUnchanged()
     {
         using var dir = new TempDir();
@@ -943,7 +955,7 @@ public class InstallerTests
         Assert.Equal([target.ConfigPath + ".bak", target.ConfigPath + ".bak.1"], Backups(dir).Where(f => f.StartsWith(target.ConfigPath, StringComparison.Ordinal)));
     }
 
-    [Theory]
+    [Theory, Trait("Category", "CodexCli")]
     [InlineData("install", "[mcp_servers")]
     [InlineData("install", "mcp_servers = 5\n")]
     [InlineData("uninstall", "[mcp_servers")]
@@ -963,7 +975,7 @@ public class InstallerTests
         Assert.Equal([target.ConfigPath], Files(dir));
     }
 
-    [Fact]
+    [Fact, Trait("Category", "CodexCli")]
     public void Install_Codex_AlreadyRegistered_KeepsTheUsersExtraKeys_NoBackup()
     {
         using var dir = new TempDir();
@@ -978,7 +990,7 @@ public class InstallerTests
         Assert.True(File.Exists(target.GetCommandPath("save-context")));
     }
 
-    [Fact]
+    [Fact, Trait("Category", "CodexCli")]
     public void Install_Codex_EntryWithOtherCommand_IsReplaced_AndOldConfigBackedUp()
     {
         using var dir = new TempDir();
@@ -995,7 +1007,7 @@ public class InstallerTests
     }
 
     // The real codex cannot replace a read-only config: it fails and leaves it alone. No backup stays and no command file is written.
-    [Fact]
+    [Fact, Trait("Category", "CodexCli")]
     public void Install_Codex_ReadOnlyConfig_CodexFails_Exit1_NoBackup_NoCommandFiles()
     {
         using var dir = new TempDir();
@@ -1019,7 +1031,7 @@ public class InstallerTests
     }
 
     // The right command with extra arguments is not the entry we write, so it is replaced.
-    [Fact]
+    [Fact, Trait("Category", "CodexCli")]
     public void Install_Codex_EntryWithExtraArgs_IsReplaced_AndOldConfigBackedUp()
     {
         using var dir = new TempDir();
@@ -1035,7 +1047,7 @@ public class InstallerTests
         Assert.Equal(stale, File.ReadAllText(target.ConfigPath + ".bak"));
     }
 
-    [Fact]
+    [Fact, Trait("Category", "CodexCli")]
     public void Uninstall_Codex_RemovesOnlyTheEntryAndMarkedFiles()
     {
         using var dir = new TempDir();
@@ -1061,7 +1073,7 @@ public class InstallerTests
     }
 
     // The codex process output must not reach ours: the summary is the only line on stdout.
-    [Fact]
+    [Fact, Trait("Category", "CodexCli")]
     public void Run_Codex_PrintsOnlyTheSummary()
     {
         using var dir = new TempDir();

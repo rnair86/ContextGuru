@@ -110,7 +110,14 @@ public sealed class ServerProcess : IAsyncDisposable
     {
         if (!_process.HasExited)
         {
-            Kill();
+            try
+            {
+                Kill();
+            }
+            catch (InvalidOperationException)
+            {
+                // The process exited between HasExited and Kill.
+            }
             await _process.WaitForExitAsync();
         }
         _process.Dispose();
