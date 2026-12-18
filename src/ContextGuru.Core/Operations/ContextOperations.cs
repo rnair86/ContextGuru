@@ -59,13 +59,13 @@ public sealed class ContextOperations(IContextStore store, IStartupMigration mig
             var record = normalized is null ? store.GetLatest(project) : store.Get(project, normalized);
             if (record is null)
             {
-                return OperationOutcome<GetContextOutput>.Ok(new GetContextOutput(false, project, null, null, null));
+                return OperationOutcome<GetContextOutput>.Ok(new GetContextOutput(project, null));
             }
 
             // A new random id per response, so saved text cannot contain the real marker.
             var id = Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant();
             var wrapped = $"<<<HANDOFF {id} BEGIN>>>\n{record.Body}\n<<<HANDOFF {id} END>>>";
-            return OperationOutcome<GetContextOutput>.Ok(new GetContextOutput(true, project, record, wrapped, AgentInstructions));
+            return OperationOutcome<GetContextOutput>.Ok(new GetContextOutput(project, new FoundContext(record, wrapped, AgentInstructions)));
         }, ct);
 
     public Task<OperationOutcome<ListContextsOutput>> ListAsync(

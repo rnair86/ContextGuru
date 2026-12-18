@@ -39,12 +39,11 @@ public sealed class ContextTools(ContextOperations operations, ILogger<ContextTo
         CancellationToken ct = default)
     {
         var outcome = await operations.SaveAsync(summary, body, name, agent, projectPath, token => GetRootPathsAsync(server, token), ct: ct);
-        if (outcome.IsError)
+        if (!outcome.TryGetValue(out var output, out var error))
         {
-            return Results.Error(outcome.ErrorMessage!);
+            return Results.Error(error);
         }
 
-        var output = outcome.Value!;
         Saved(log, output.Saved.Name, output.Project.Name, null);
         return Results.Ok(new SaveContextResult(
             output.Saved.Name,
@@ -63,27 +62,26 @@ public sealed class ContextTools(ContextOperations operations, ILogger<ContextTo
         CancellationToken ct = default)
     {
         var outcome = await operations.GetAsync(name, projectPath, token => GetRootPathsAsync(server, token), ct: ct);
-        if (outcome.IsError)
+        if (!outcome.TryGetValue(out var output, out var error))
         {
-            return Results.Error(outcome.ErrorMessage!);
+            return Results.Error(error);
         }
 
-        var output = outcome.Value!;
-        if (!output.Found)
+        if (output.Found is not { } found)
         {
             return Results.Ok(new GetContextNotFound(false, output.Project.Path, ProjectResult.From(output.Project)));
         }
 
-        var record = output.Record!;
+        var record = found.Record;
         return Results.Ok(new GetContextFound(
             true,
             record.Name,
             record.Summary,
-            output.WrappedBody!,
+            found.WrappedBody,
             Results.Timestamp(record.UpdatedAt),
             record.SourceAgent,
             ProjectResult.From(output.Project),
-            output.AgentInstructions!));
+            found.AgentInstructions));
     }
 
     [McpServerTool(Name = "list_contexts", ReadOnly = true)]
@@ -94,12 +92,11 @@ public sealed class ContextTools(ContextOperations operations, ILogger<ContextTo
         CancellationToken ct = default)
     {
         var outcome = await operations.ListAsync(projectPath, token => GetRootPathsAsync(server, token), ct: ct);
-        if (outcome.IsError)
+        if (!outcome.TryGetValue(out var output, out var error))
         {
-            return Results.Error(outcome.ErrorMessage!);
+            return Results.Error(error);
         }
 
-        var output = outcome.Value!;
         var items = output.Items
             .Select(i => new ListEntry(i.Name, i.Summary, Results.Timestamp(i.UpdatedAt), i.SourceAgent))
             .ToList();
@@ -116,12 +113,11 @@ public sealed class ContextTools(ContextOperations operations, ILogger<ContextTo
         CancellationToken ct = default)
     {
         var outcome = await operations.RemoveAsync(name, projectPath, token => GetRootPathsAsync(server, token), ct: ct);
-        if (outcome.IsError)
+        if (!outcome.TryGetValue(out var output, out var error))
         {
-            return Results.Error(outcome.ErrorMessage!);
+            return Results.Error(error);
         }
 
-        var output = outcome.Value!;
         Removed(log, output.Name, output.Project.Name, output.Removed, null);
         return Results.Ok(new RemoveContextResult(output.Removed, output.Name, output.Summary, ProjectResult.From(output.Project)));
     }

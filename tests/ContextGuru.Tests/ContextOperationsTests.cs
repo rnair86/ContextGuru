@@ -133,11 +133,14 @@ public partial class ContextOperationsTests
         var second = await ops.GetAsync("auth", projectPath: "/repo");
 
         Assert.False(first.IsError);
-        Assert.True(first.Value!.Found);
-        Assert.Equal(ContextOperations.AgentInstructions, first.Value.AgentInstructions);
+        var firstFound = first.Value?.Found;
+        var secondFound = second.Value?.Found;
+        Assert.NotNull(firstFound);
+        Assert.NotNull(secondFound);
+        Assert.Equal(ContextOperations.AgentInstructions, firstFound.AgentInstructions);
 
-        var firstMatch = HandoffEnvelopeRegex().Match(first.Value.WrappedBody!);
-        var secondMatch = HandoffEnvelopeRegex().Match(second.Value!.WrappedBody!);
+        var firstMatch = HandoffEnvelopeRegex().Match(firstFound.WrappedBody);
+        var secondMatch = HandoffEnvelopeRegex().Match(secondFound.WrappedBody);
         Assert.True(firstMatch.Success);
         Assert.True(secondMatch.Success);
         Assert.Equal(firstMatch.Groups["id"].Value, firstMatch.Groups["endId"].Value);
@@ -155,10 +158,7 @@ public partial class ContextOperationsTests
 
         Assert.False(outcome.IsError);
         Assert.NotNull(outcome.Value);
-        Assert.False(outcome.Value.Found);
-        Assert.Null(outcome.Value.Record);
-        Assert.Null(outcome.Value.WrappedBody);
-        Assert.Null(outcome.Value.AgentInstructions);
+        Assert.Null(outcome.Value.Found);
     }
 
     [Fact]

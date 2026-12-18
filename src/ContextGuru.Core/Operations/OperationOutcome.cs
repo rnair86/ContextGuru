@@ -3,18 +3,48 @@ using ContextGuru.Core.Models;
 
 namespace ContextGuru.Core.Operations;
 
-public sealed record OperationOutcome<T>(bool IsError, string? ErrorMessage, T? Value)
+public sealed class OperationOutcome<T>
 {
-    [SuppressMessage("Design", "CA1000", Justification = "Factory methods on the outcome record match the Core operations contract.")]
+    private readonly T? _value;
+    private readonly string? _errorMessage;
+
+    private OperationOutcome(bool isError, string? errorMessage, T? value)
+    {
+        IsError = isError;
+        _errorMessage = errorMessage;
+        _value = value;
+    }
+
+    public bool IsError { get; }
+    public string? ErrorMessage => _errorMessage;
+    public T? Value => _value;
+
+    public bool TryGetValue([NotNullWhen(true)] out T? value, [NotNullWhen(false)] out string? errorMessage)
+    {
+        if (IsError)
+        {
+            value = default;
+            errorMessage = _errorMessage!;
+            return false;
+        }
+
+        value = _value!;
+        errorMessage = null;
+        return true;
+    }
+
+    [SuppressMessage("Design", "CA1000", Justification = "Factory methods on the outcome type match the Core operations contract.")]
     public static OperationOutcome<T> Ok(T value) => new(false, null, value);
 
-    [SuppressMessage("Design", "CA1000", Justification = "Factory methods on the outcome record match the Core operations contract.")]
+    [SuppressMessage("Design", "CA1000", Justification = "Factory methods on the outcome type match the Core operations contract.")]
     public static OperationOutcome<T> Error(string message) => new(true, message, default);
 }
 
 public sealed record SaveContextOutput(SaveResult Saved, ProjectInfo Project);
 
-public sealed record GetContextOutput(bool Found, ProjectInfo Project, ContextRecord? Record, string? WrappedBody, string? AgentInstructions);
+public sealed record FoundContext(ContextRecord Record, string WrappedBody, string AgentInstructions);
+
+public sealed record GetContextOutput(ProjectInfo Project, FoundContext? Found);
 
 public sealed record ListContextsOutput(ProjectInfo Project, IReadOnlyList<ContextListItem> Items);
 
