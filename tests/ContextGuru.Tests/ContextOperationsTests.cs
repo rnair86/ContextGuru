@@ -149,7 +149,7 @@ public partial class ContextOperationsTests
     }
 
     [Fact]
-    public async Task Get_NotFound_ReturnsOkWithFoundFalse()
+    public async Task Get_NotFound_ReturnsOkWithNullFound()
     {
         var store = new FakeContextStore();
         var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver());
