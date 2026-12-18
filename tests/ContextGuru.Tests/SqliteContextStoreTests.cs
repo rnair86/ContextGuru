@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using ContextGuru.Core.Models;
 using ContextGuru.Core.Storage;
+using ContextGuru.Infrastructure.Storage;
 using Microsoft.Data.Sqlite;
 
 namespace ContextGuru.Tests;

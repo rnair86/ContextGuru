@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using ContextGuru.Core.Storage;
+using ContextGuru.Infrastructure.Storage;
 using Microsoft.Data.Sqlite;
 
 namespace ContextGuru.Tests;

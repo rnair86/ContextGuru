@@ -1,10 +1,10 @@
 using ContextGuru.Core.Storage;
 using Microsoft.Data.Sqlite;
 
-namespace ContextGuru;
+namespace ContextGuru.Infrastructure.Storage;
 
 /// <summary>Runs the schema migration on a background task so the server can answer initialize at once. Tools await Completion.</summary>
-public sealed class StartupMigration
+public sealed class SqliteStartupMigration : IStartupMigration
 {
     readonly string? _dbPath;
     readonly Lock _gate = new();
@@ -26,14 +26,14 @@ public sealed class StartupMigration
         }
     }
 
-    public StartupMigration(string dbPath)
+    public SqliteStartupMigration(string dbPath)
     {
         _dbPath = dbPath;
         _completion = Start(dbPath);
     }
 
     /// <summary>For a failure before migration could start, such as a database folder that cannot be created.</summary>
-    public StartupMigration(Exception failure) => _completion = Task.FromException(failure);
+    public SqliteStartupMigration(Exception failure) => _completion = Task.FromException(failure);
 
     static Task Start(string dbPath) => Task.Run(() =>
     {

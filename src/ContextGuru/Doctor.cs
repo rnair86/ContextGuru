@@ -1,9 +1,8 @@
-using System.Globalization;
 using System.Reflection;
 using ContextGuru.Core.Models;
 using ContextGuru.Core.Projects;
 using ContextGuru.Core.Storage;
-using Microsoft.Data.Sqlite;
+using ContextGuru.Infrastructure.Storage;
 
 namespace ContextGuru;
 
@@ -12,20 +11,21 @@ public static class Doctor
 {
     public static int Run(string dbPath, string workingFolder, TextWriter output)
     {
+        var diagnostics = new SqliteDatabaseDiagnostics();
         var project = ProjectResolver.Resolve(null, [], workingFolder);
-        var (schemaLine, schemaOk) = CheckSchemaVersion(dbPath);
-        var (writeLine, writeOk) = CheckWriteLock(dbPath);
+        var schemaCheck = diagnostics.CheckSchemaVersion(dbPath);
+        var writeCheck = diagnostics.CheckWriteLock(dbPath);
 
         string[] lines =
         [
             VersionLine(),
             $"database path: {dbPath}",
-            schemaLine,
+            schemaCheck.Line,
             $"project name: {project.Name}",
             $"project path: {project.Path}",
             $"project source: {project.Source.ToString().ToLowerInvariant()}",
             GitFoundLine(project),
-            writeLine,
+            writeCheck.Line,
         ];
 
         foreach (var line in lines)
@@ -33,7 +33,7 @@ public static class Doctor
             output.WriteLine(line);
         }
 
-        return schemaOk && writeOk ? 0 : 1;
+        return schemaCheck.Ok && writeCheck.Ok ? 0 : 1;
     }
 
     static string VersionLine()
@@ -44,63 +44,10 @@ public static class Doctor
         return $"version: {version}";
     }
 
-    static (string Line, bool Ok) CheckSchemaVersion(string dbPath)
-    {
-        if (Directory.Exists(dbPath))
-        {
-            return ("schema version: failed (database path is a directory)", false);
-        }
-
-        if (!File.Exists(dbPath))
-        {
-            return ("schema version: not created yet (created on first save)", true);
-        }
-
-        try
-        {
-            using var c = Migrations.Open(dbPath, SqliteOpenMode.ReadWrite);
-            var version = Migrations.ReadUserVersion(c);
-            var formatted = version.ToString(CultureInfo.InvariantCulture);
-            return version > Migrations.Latest
-                ? ($"schema version: {formatted} (newer than this tool)", false)
-                : ($"schema version: {formatted}", true);
-        }
-        catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
-        {
-            return ($"schema version: failed ({ex.Message})", false);
-        }
-    }
-
     static string GitFoundLine(ProjectInfo project)
     {
         var git = Path.Combine(project.Path, ".git");
         var found = Directory.Exists(git) || File.Exists(git);
         return $".git found: {(found ? "yes" : "no")}";
-    }
-
-    static (string Line, bool Ok) CheckWriteLock(string dbPath)
-    {
-        if (Directory.Exists(dbPath))
-        {
-            return ("write test: failed (database path is a directory)", false);
-        }
-
-        if (!File.Exists(dbPath))
-        {
-            return ("write test: skipped", true);
-        }
-
-        try
-        {
-            using var c = Migrations.Open(dbPath, SqliteOpenMode.ReadWrite);
-            // Microsoft.Data.Sqlite issues BEGIN IMMEDIATE for BeginTransaction().
-            using var tx = c.BeginTransaction();
-            tx.Rollback();
-            return ("write test: ok", true);
-        }
-        catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
-        {
-            return ($"write test: failed ({ex.Message})", false);
-        }
     }
 }

@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/ContextGuru.Core/ContextGuru.Core.csproj" />
+    <Project Path="src/ContextGuru.Infrastructure/ContextGuru.Infrastructure.csproj" />
     <Project Path="src/ContextGuru/ContextGuru.csproj" />
   </Folder>
   <Folder Name="/tests/">
