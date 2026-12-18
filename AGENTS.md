@@ -24,7 +24,7 @@ How to format replies. The reader works in a terminal and finds dense walls of t
 ## Overview
 ContextGuru is a local MCP server (C#, .NET 10, stdio) that stores short coding-agent handoffs in a shared SQLite file, so work saved in Claude Code, Codex or Cursor can be read back in any of them. Four tools (save, get, list, remove) are called by four commands: `/cg-save-context [name]`, `/cg-get-context [name]`, `/cg-list-contexts`, `/cg-remove-context {name}` (`$cg-*` skills in Codex). It ships as a `dotnet tool` built locally.
 
-Status: v1 implemented and accepted on Windows (Tasks 0 to 15 complete). The source of truth is `docs/designs/contextguru.md` (Status: Implemented). Spike results are in `docs/spike.md`, manual acceptance results in `docs/acceptance.md`, and the task plan in `docs/superpowers/plans/2026-11-21-contextguru.md`.
+Status: v1 implemented and accepted on Windows (Tasks 0 to 15 complete). The source of truth is `docs/designs/contextguru.md` (Status: Implemented). Spike notes, acceptance results and the task plan are kept in the gitignored `private/` folder.
 <!-- agents-md:end id=overview -->
 
 <!-- agents-md:begin id=commands -->
@@ -52,9 +52,7 @@ xUnit v2 (`xunit` 2.9.3) in `tests/ContextGuru.Tests` (325 tests). `TempDir` giv
 <!-- agents-md:begin id=structure -->
 ## Project structure
 - `docs/designs/contextguru.md`: the design and 34-item implementation plan (phases 0 to 5)
-- `docs/spike.md`: observed spike results (agents, MCP SDK, SQLite, packages)
-- `docs/acceptance.md`: manual acceptance results on Windows across Claude Code, Codex and Cursor
-- `docs/superpowers/plans/2026-11-21-contextguru.md`: the implementation plan, tasks 0 to 15
+- `private/`: gitignored local notes (spike, acceptance, plan, reviews), not published
 - `src/ContextGuru.Core`: class library, no MCP or logging references (`Models/`, `Template/HandoffTemplate.cs`, `Projects/ProjectResolver.cs`, `Storage/`)
 - `src/ContextGuru`: console app packaged as a `dotnet tool` (`Program.cs`, `StartupMigration.cs`, `Doctor.cs`, `Tools/`, `Install/` including embedded command templates)
 - `tests/ContextGuru.Tests`: xUnit tests plus `TempDir`, `FixedTimeProvider` and `ServerProcess`/`ServerSession` helpers
@@ -72,7 +70,7 @@ xUnit v2 (`xunit` 2.9.3) in `tests/ContextGuru.Tests` (325 tests). `TempDir` giv
 - Core has no MCP and no logging packages. The store is synchronous (`IContextStore`).
 - Tool wire format: snake_case via `[JsonPropertyName]`, nulls sent as `null`, errors as `isError: true` with one text message.
 - Return errors as `new CallToolResult { IsError = true, Content = [new TextContentBlock { Text = "..." }] }`. A thrown exception has its message rewritten by the SDK, so the exact error text would be lost.
-- Pin package versions from the table in `docs/spike.md` (`ModelContextProtocol` 2.4.0, `Microsoft.Data.Sqlite` 11.0.0, `Serilog.Sinks.File` 7.0.0).
+- Pin package versions in `Directory.Packages.props` (`ModelContextProtocol` 2.4.0, `Microsoft.Data.Sqlite` 11.0.0, `Serilog.Sinks.File` 7.0.0).
 - Never log handoff content. In server mode nothing but the protocol may reach stdout.
 - Keep README short.
 <!-- agents-md:end id=conventions -->
@@ -84,7 +82,7 @@ Default branch is `main`. Work for each task goes on a branch named `task-<N>-<s
 
 <!-- agents-md:begin id=gotchas -->
 ## Gotchas & hard-won lessons
-Confirmed by the spike (details in `docs/spike.md`):
+Confirmed by the spike (notes in `private/spike.md`, not in the repo):
 
 - `BeginTransaction()` takes the write lock at BEGIN. The wait on a held lock is roughly the larger of `Default Timeout` and `busy_timeout`, not the smaller. Both are set to 5 s and a test must still prove the write lock.
 - A fresh SQLite connection has `busy_timeout` 0, so set the pragma on every connection.
