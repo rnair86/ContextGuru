@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\ContextGuru.Core\ContextGuru.Core.csproj" />
+    <ProjectReference Include="..\..\src\ContextGuru.Infrastructure\ContextGuru.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\ContextGuru\ContextGuru.csproj" />
   </ItemGroup>
 

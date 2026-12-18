@@ -17,14 +17,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ContextGuru.Core\ContextGuru.Core.csproj" />
+    <ProjectReference Include="..\ContextGuru.Infrastructure\ContextGuru.Infrastructure.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="ContextGuru.Tests" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <EmbeddedResource Include="Install/Templates/*.md" />
   </ItemGroup>
 
 </Project>

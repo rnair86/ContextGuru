@@ -1,8 +1,9 @@
 using System.Globalization;
 using ContextGuru.Core.Models;
+using ContextGuru.Core.Storage;
 using Microsoft.Data.Sqlite;
 
-namespace ContextGuru.Core.Storage;
+namespace ContextGuru.Infrastructure.Storage;
 
 /// <summary>Stores handoffs in SQLite. It does not migrate: callers run Migrations.Run first.</summary>
 public sealed class SqliteContextStore(string dbPath, TimeProvider time) : IContextStore

@@ -1,6 +1,7 @@
+using ContextGuru.Core.Storage;
 using Microsoft.Data.Sqlite;
 
-namespace ContextGuru.Core.Storage;
+namespace ContextGuru.Infrastructure.Storage;
 
 /// <summary>Opens the database and brings its schema up to date, tracked in PRAGMA user_version.</summary>
 public static class Migrations

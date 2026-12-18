@@ -3,6 +3,8 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json.Nodes;
+using ContextGuru.Core.Install;
+using ContextGuru.Infrastructure.Install;
 using ContextGuru.Install;
 
 namespace ContextGuru.Tests;
@@ -13,6 +15,12 @@ public class InstallerTests
     static readonly DateTime Old = new(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
     static AgentTarget Target(string agent, TempDir dir) => AgentTargets.For(agent, dir.Path);
+
+    static AgentInstaller NewJsonInstaller(string baseFolder, Action<string> beforeConfigWrite) =>
+        new(baseFolder, [new JsonAgentConfigRegistrar { BeforeConfigWrite = beforeConfigWrite }, new CodexCliConfigRegistrar()]);
+
+    static AgentInstaller NewCodexInstaller(string baseFolder, string codexSearchPath) =>
+        new(baseFolder, [new JsonAgentConfigRegistrar(), new CodexCliConfigRegistrar { CodexSearchPath = codexSearchPath }]);
 
     static void Write(string path, string text)
     {
@@ -51,7 +59,7 @@ public class InstallerTests
         using var dir = new TempDir();
         var target = Target(agent, dir);
 
-        new Installer(dir.Path).Install(agent);
+        new AgentInstaller(dir.Path).Install(agent);
 
         foreach (var name in AgentTargets.CommandNames)
         {
@@ -73,7 +81,7 @@ public class InstallerTests
     public void Install_Twice_ChangesNothing(string agent)
     {
         using var dir = new TempDir();
-        var installer = new Installer(dir.Path);
+        var installer = new AgentInstaller(dir.Path);
         installer.Install(agent);
         AgeFiles(dir);
         var before = Files(dir).ToDictionary(f => f, f => File.ReadAllText(f));
@@ -96,7 +104,7 @@ public class InstallerTests
     public void Install_UnmarkedCommandFile_IsBackedUpToBak_ThenBak1_ThenBak2(string agent)
     {
         using var dir = new TempDir();
-        var installer = new Installer(dir.Path);
+        var installer = new AgentInstaller(dir.Path);
         var save = Target(agent, dir).GetCommandPath("save-context");
 
         Write(save, "mine");
@@ -122,7 +130,7 @@ public class InstallerTests
         var save = target.GetCommandPath("save-context");
         Write(save, "<!-- contextguru:managed v1 -->\nold text");
 
-        new Installer(dir.Path).Install(agent);
+        new AgentInstaller(dir.Path).Install(agent);
 
         Assert.Equal(TemplateRenderer.Render("save-context", target), File.ReadAllText(save));
         Assert.Empty(Backups(dir));
@@ -137,7 +145,7 @@ public class InstallerTests
         var target = Target(agent, dir);
         var original = """{ "mcpServers": { "x": { "command": "x" } } }""";
         Write(target.ConfigPath, original);
-        var installer = new Installer(dir.Path);
+        var installer = new AgentInstaller(dir.Path);
 
         installer.Install(agent);
         installer.Install(agent);
@@ -165,7 +173,7 @@ public class InstallerTests
         var original = """{ "a": 1 }""";
         Link(target.ConfigPath, real, original);
 
-        new Installer(dir.Path).Install(agent);
+        new AgentInstaller(dir.Path).Install(agent);
 
         Assert.NotNull(new FileInfo(target.ConfigPath).LinkTarget);
         Assert.Equal("contextguru", (string)JsonNode.Parse(File.ReadAllText(real))!["mcpServers"]!["contextguru"]!["command"]!);
@@ -184,7 +192,7 @@ public class InstallerTests
         var real = Path.Combine(dir.Sub("dotfiles"), "save.md");
         Link(save, real, "mine");
 
-        new Installer(dir.Path).Install(agent);
+        new AgentInstaller(dir.Path).Install(agent);
 
         Assert.NotNull(new FileInfo(save).LinkTarget);
         Assert.Equal(TemplateRenderer.Render("save-context", target), File.ReadAllText(real));
@@ -201,7 +209,7 @@ public class InstallerTests
         var real = Path.Combine(dir.Sub("dotfiles"), "config.json");
         Link(target.ConfigPath, real, """{ "mcpServers": { "contextguru": { "command": "contextguru", "args": [] }, "x": {} } }""");
 
-        new Installer(dir.Path).Uninstall(agent);
+        new AgentInstaller(dir.Path).Uninstall(agent);
 
         Assert.NotNull(new FileInfo(target.ConfigPath).LinkTarget);
         var servers = (JsonObject)JsonNode.Parse(File.ReadAllText(real))!["mcpServers"]!;
@@ -230,7 +238,7 @@ public class InstallerTests
         Assert.StartsWith("D:P", before, StringComparison.Ordinal);
         Assert.Equal(1, before.Count(c => c == '('));
 
-        new Installer(dir.Path).Install(agent);
+        new AgentInstaller(dir.Path).Install(agent);
 
         var after = new FileInfo(target.ConfigPath).GetAccessControl().GetSecurityDescriptorSddlForm(AccessControlSections.Access);
         Assert.Equal(before, after);
@@ -261,7 +269,7 @@ public class InstallerTests
         {
             Write(target.ConfigPath, original);
         }
-        var installer = new Installer(dir.Path) { BeforeConfigWrite = EditWhileStaged(dir, """{ "edited": true }""") };
+        var installer = NewJsonInstaller(dir.Path, EditWhileStaged(dir, """{ "edited": true }"""));
 
         var ex = Assert.Throws<InstallerException>(() => installer.Install(agent));
 
@@ -277,9 +285,9 @@ public class InstallerTests
     {
         using var dir = new TempDir();
         var target = Target(agent, dir);
-        new Installer(dir.Path).Install(agent);
+        new AgentInstaller(dir.Path).Install(agent);
         var before = Files(dir).Order().ToArray();
-        var installer = new Installer(dir.Path) { BeforeConfigWrite = EditWhileStaged(dir, """{ "edited": true }""") };
+        var installer = NewJsonInstaller(dir.Path, EditWhileStaged(dir, """{ "edited": true }"""));
 
         Assert.Throws<InstallerException>(() => installer.Uninstall(agent));
 
@@ -297,7 +305,7 @@ public class InstallerTests
         Write(target.ConfigPath, """{ "a": 1 }""");
         // Same text, different bytes: only a byte comparison sees it.
         byte[] withBom = [0xEF, 0xBB, 0xBF, .. """{ "a": 1 }"""u8];
-        var installer = new Installer(dir.Path) { BeforeConfigWrite = path => File.WriteAllBytes(path, withBom) };
+        var installer = NewJsonInstaller(dir.Path, path => File.WriteAllBytes(path, withBom));
 
         Assert.Throws<InstallerException>(() => installer.Install(agent));
 
@@ -316,7 +324,7 @@ public class InstallerTests
         Write(target.ConfigPath, original);
         Directory.CreateDirectory(target.ConfigPath + ".bak");
 
-        new Installer(dir.Path).Install(agent);
+        new AgentInstaller(dir.Path).Install(agent);
 
         Assert.Equal(original, File.ReadAllText(target.ConfigPath + ".bak.1"));
         Assert.True(Directory.Exists(target.ConfigPath + ".bak"));
@@ -332,7 +340,7 @@ public class InstallerTests
         var stale = """{ "mcpServers": { "contextguru": { "command": "old", "args": ["a"], "env": { "K": "V" } } } }""";
         Write(target.ConfigPath, stale);
 
-        new Installer(dir.Path).Install(agent);
+        new AgentInstaller(dir.Path).Install(agent);
 
         var entry = ReadConfig(target)["mcpServers"]!["contextguru"]!;
         Assert.Equal("contextguru", (string)entry["command"]!);
@@ -357,7 +365,7 @@ public class InstallerTests
               "z": 1
             }
             """);
-        var installer = new Installer(dir.Path);
+        var installer = new AgentInstaller(dir.Path);
 
         installer.Install(agent);
         var installed = File.ReadAllText(target.ConfigPath);
@@ -462,7 +470,7 @@ public class InstallerTests
         Directory.CreateDirectory(Path.GetDirectoryName(target.ConfigPath)!);
         File.WriteAllBytes(target.ConfigPath, [0xEF, 0xBB, 0xBF, .. "{\"a\":1}"u8]);
 
-        new Installer(dir.Path).Install(agent);
+        new AgentInstaller(dir.Path).Install(agent);
 
         Assert.Equal(1, (int)ReadConfig(target)["a"]!);
         Assert.Equal("contextguru", (string)ReadConfig(target)["mcpServers"]!["contextguru"]!["command"]!);
@@ -475,7 +483,7 @@ public class InstallerTests
     {
         using var dir = new TempDir();
         var target = Target(agent, dir);
-        new Installer(dir.Path).Install(agent);
+        new AgentInstaller(dir.Path).Install(agent);
         File.Delete(target.ConfigPath);
         Directory.CreateDirectory(target.ConfigPath);
         var before = Files(dir).Order().ToArray();
@@ -493,7 +501,7 @@ public class InstallerTests
     {
         using var dir = new TempDir();
         var target = Target("claude", dir);
-        new Installer(dir.Path).Install("claude");
+        new AgentInstaller(dir.Path).Install("claude");
         Write(target.ConfigPath, "{ not json");
         AgeFiles(dir);
         var before = Files(dir).Order().ToArray();
@@ -513,7 +521,7 @@ public class InstallerTests
     {
         using var dir = new TempDir();
         var target = Target(agent, dir);
-        var installer = new Installer(dir.Path);
+        var installer = new AgentInstaller(dir.Path);
         var database = Path.Combine(dir.Path, "contextguru.db");
         Write(database, "db");
         installer.Install(agent);
@@ -542,7 +550,7 @@ public class InstallerTests
     public void Uninstall_Twice_ChangesNothing(string agent)
     {
         using var dir = new TempDir();
-        var installer = new Installer(dir.Path);
+        var installer = new AgentInstaller(dir.Path);
         installer.Install(agent);
         installer.Uninstall(agent);
         AgeFiles(dir);
@@ -602,7 +610,7 @@ public class InstallerTests
         using var stub = new TempDir();
         var home = Path.Combine(dir.Path, ".codex");
 
-        new Installer(dir.Path) { CodexSearchPath = StubCodex(stub) }.Install("codex");
+        NewCodexInstaller(dir.Path, StubCodex(stub)).Install("codex");
 
         Assert.Equal([home, home, "mcp get contextguru --json", home, home, "mcp add contextguru -- contextguru"], StubCalls(stub));
     }
@@ -616,7 +624,7 @@ public class InstallerTests
         var home = Path.GetDirectoryName(target.ConfigPath)!;
         Write(target.ConfigPath, "[other]\n");
 
-        new Installer(dir.Path) { CodexSearchPath = StubCodex(stub) }.Uninstall("codex");
+        NewCodexInstaller(dir.Path, StubCodex(stub)).Uninstall("codex");
 
         Assert.Equal([home, home, "mcp remove contextguru"], StubCalls(stub));
         // The stub left the config alone, so no backup stays.
@@ -629,7 +637,7 @@ public class InstallerTests
         using var dir = new TempDir();
         using var stub = new TempDir();
 
-        new Installer(dir.Path) { CodexSearchPath = StubCodex(stub) }.Uninstall("codex");
+        NewCodexInstaller(dir.Path, StubCodex(stub)).Uninstall("codex");
 
         Assert.False(File.Exists(Path.Combine(stub.Path, "calls.txt")));
     }
@@ -642,7 +650,7 @@ public class InstallerTests
         var target = Target("codex", dir);
         Write(target.ConfigPath, "[other]\n");
 
-        var ex = Assert.Throws<InstallerException>(() => new Installer(dir.Path) { CodexSearchPath = StubCodex(stub, exitCode: 3) }.Install("codex"));
+        var ex = Assert.Throws<InstallerException>(() => NewCodexInstaller(dir.Path, StubCodex(stub, exitCode: 3)).Install("codex"));
 
         Assert.Equal("boom", ex.Message);
         Assert.Equal([target.ConfigPath], Files(dir));
@@ -654,11 +662,11 @@ public class InstallerTests
         using var dir = new TempDir();
         using var stub = new TempDir();
         var target = Target("codex", dir);
-        new Installer(dir.Path) { CodexSearchPath = StubCodex(stub) }.Install("codex");
+        NewCodexInstaller(dir.Path, StubCodex(stub)).Install("codex");
         Write(target.ConfigPath, "[other]\n");
         var before = Files(dir).Order().ToArray();
 
-        var ex = Assert.Throws<InstallerException>(() => new Installer(dir.Path) { CodexSearchPath = StubCodex(stub, exitCode: 3) }.Uninstall("codex"));
+        var ex = Assert.Throws<InstallerException>(() => NewCodexInstaller(dir.Path, StubCodex(stub, exitCode: 3)).Uninstall("codex"));
 
         Assert.Equal("boom", ex.Message);
         Assert.Equal(before, Files(dir).Order());
@@ -672,7 +680,7 @@ public class InstallerTests
         using var dir = new TempDir();
         using var empty = new TempDir();
         Write(Target("codex", dir).ConfigPath, "[other]\n");
-        var installer = new Installer(dir.Path) { CodexSearchPath = empty.Path };
+        var installer = NewCodexInstaller(dir.Path, empty.Path);
 
         Action act = verb == "install" ? () => installer.Install("codex") : () => installer.Uninstall("codex");
 
@@ -694,7 +702,7 @@ public class InstallerTests
         {
             File.WriteAllText(Path.Combine(folder, "codex.cmd"), "@echo off\r\nexit /b 0\r\n");
 
-            var ex = Assert.Throws<InstallerException>(() => new Installer(dir.Path) { CodexSearchPath = name }.Install("codex"));
+            var ex = Assert.Throws<InstallerException>(() => NewCodexInstaller(dir.Path, name).Install("codex"));
 
             Assert.Contains("PATH", ex.Message);
         }
@@ -704,7 +712,7 @@ public class InstallerTests
         }
     }
 
-    static Action Verb(string verb, Installer installer) => verb == "install" ? () => installer.Install("codex") : () => installer.Uninstall("codex");
+    static Action Verb(string verb, AgentInstaller installer) => verb == "install" ? () => installer.Install("codex") : () => installer.Uninstall("codex");
 
     static void ClearReadOnly(TempDir dir)
     {
@@ -727,7 +735,7 @@ public class InstallerTests
         var target = Target("codex", dir);
         Write(target.ConfigPath, "[other]\n");
 
-        var ex = Assert.Throws<InstallerException>(Verb(verb, new Installer(dir.Path) { CodexSearchPath = stub.Path }));
+        var ex = Assert.Throws<InstallerException>(Verb(verb, NewCodexInstaller(dir.Path, stub.Path)));
 
         // One line, so Run prints a single "Error:" line and exits 1.
         Assert.Contains(codex, ex.Message);
@@ -765,7 +773,7 @@ public class InstallerTests
         // If add were called it would rewrite the config, so the byte check below can fail.
         var search = StubCodex(stub, getExit: 0, getOutput: getOutput, extra: """>"%CODEX_HOME%\config.toml" echo rewritten""");
 
-        var ex = Assert.Throws<InstallerException>(() => new Installer(dir.Path) { CodexSearchPath = search }.Install("codex"));
+        var ex = Assert.Throws<InstallerException>(() => NewCodexInstaller(dir.Path, search).Install("codex"));
 
         Assert.Contains("codex mcp get", ex.Message);
         Assert.Equal("[other]\n"u8.ToArray(), File.ReadAllBytes(target.ConfigPath));
@@ -783,7 +791,7 @@ public class InstallerTests
         using var dir = new TempDir();
         using var stub = new TempDir();
 
-        new Installer(dir.Path) { CodexSearchPath = StubCodex(stub, getExit: 0, getOutput: getOutput) }.Install("codex");
+        NewCodexInstaller(dir.Path, StubCodex(stub, getExit: 0, getOutput: getOutput)).Install("codex");
 
         Assert.Equal("mcp add contextguru -- contextguru", StubCalls(stub)[^1]);
     }
@@ -796,7 +804,7 @@ public class InstallerTests
         using var dir = new TempDir();
         using var stub = new TempDir();
         Write(Target("codex", dir).ConfigPath, "[other]\n");
-        var installer = new Installer(dir.Path) { CodexSearchPath = StubCodex(stub, exitCode: 5, stderr: "") };
+        var installer = NewCodexInstaller(dir.Path, StubCodex(stub, exitCode: 5, stderr: ""));
 
         var ex = Assert.Throws<InstallerException>(Verb(verb, installer));
 
@@ -810,7 +818,7 @@ public class InstallerTests
         using var dir = new TempDir();
         using var stub = new TempDir();
         var target = Target("codex", dir);
-        var installer = new Installer(dir.Path) { CodexSearchPath = StubCodex(stub) };
+        var installer = NewCodexInstaller(dir.Path, StubCodex(stub));
         installer.Install("codex");
         Write(target.ConfigPath, "[other]\n");
         File.SetAttributes(target.ConfigPath, FileAttributes.ReadOnly);
@@ -837,7 +845,7 @@ public class InstallerTests
         File.SetAttributes(target.ConfigPath, FileAttributes.ReadOnly);
         try
         {
-            var installer = new Installer(dir.Path) { CodexSearchPath = StubCodex(stub, exitCode: 3) };
+            var installer = NewCodexInstaller(dir.Path, StubCodex(stub, exitCode: 3));
 
             var ex = Assert.Throws<InstallerException>(() => installer.Install("codex"));
 
@@ -858,10 +866,7 @@ public class InstallerTests
         using var stub = new TempDir();
         var target = Target("codex", dir);
         Write(target.ConfigPath, "[other]\n");
-        var installer = new Installer(dir.Path)
-        {
-            CodexSearchPath = StubCodex(stub, extra: """>"%CODEX_HOME%\config.toml.bak" echo tampered"""),
-        };
+        var installer = NewCodexInstaller(dir.Path, StubCodex(stub, extra: """>"%CODEX_HOME%\config.toml.bak" echo tampered"""));
 
         installer.Install("codex");
 
@@ -877,7 +882,7 @@ public class InstallerTests
         using var dir = new TempDir();
         var target = Target("codex", dir);
 
-        new Installer(dir.Path).Install("codex");
+        new AgentInstaller(dir.Path).Install("codex");
 
         var config = File.ReadAllText(target.ConfigPath);
         Assert.Contains("[mcp_servers.contextguru]", config);
@@ -900,7 +905,7 @@ public class InstallerTests
         using var dir = new TempDir();
         var target = Target("codex", dir);
         Write(target.ConfigPath, "# my settings\nmodel = \"x\"\n\n[mcp_servers.github]\ncommand = \"gh\"\nargs = [\"a\", \"b\"]\n\n[other]\n# keep me\nk = 1\n");
-        var installer = new Installer(dir.Path);
+        var installer = new AgentInstaller(dir.Path);
 
         // Codex rewrites the mcp_servers tables, so a comment inside one of them is lost. Comments elsewhere stay.
         installer.Install("codex");
@@ -928,7 +933,7 @@ public class InstallerTests
         Write(target.ConfigPath, original);
         // A backup name already taken: the next free one is used.
         Write(target.ConfigPath + ".bak", "older");
-        var installer = new Installer(dir.Path);
+        var installer = new AgentInstaller(dir.Path);
 
         installer.Install("codex");
         installer.Install("codex");
@@ -966,7 +971,7 @@ public class InstallerTests
         var original = "[mcp_servers.contextguru]\ncommand = \"contextguru\"\nstartup_timeout_sec = 30\n";
         Write(target.ConfigPath, original);
 
-        new Installer(dir.Path).Install("codex");
+        new AgentInstaller(dir.Path).Install("codex");
 
         Assert.Equal(Encoding.UTF8.GetBytes(original), File.ReadAllBytes(target.ConfigPath));
         Assert.Empty(Backups(dir));
@@ -981,7 +986,7 @@ public class InstallerTests
         var stale = "[mcp_servers.contextguru]\ncommand = \"old\"\nargs = [\"a\"]\n";
         Write(target.ConfigPath, stale);
 
-        new Installer(dir.Path).Install("codex");
+        new AgentInstaller(dir.Path).Install("codex");
 
         var config = File.ReadAllText(target.ConfigPath);
         Assert.Contains("command = \"contextguru\"", config);
@@ -1022,7 +1027,7 @@ public class InstallerTests
         var stale = "[mcp_servers.contextguru]\ncommand = \"contextguru\"\nargs = [\"extra\"]\n";
         Write(target.ConfigPath, stale);
 
-        new Installer(dir.Path).Install("codex");
+        new AgentInstaller(dir.Path).Install("codex");
 
         var config = File.ReadAllText(target.ConfigPath);
         Assert.Contains("command = \"contextguru\"", config);
@@ -1035,7 +1040,7 @@ public class InstallerTests
     {
         using var dir = new TempDir();
         var target = Target("codex", dir);
-        var installer = new Installer(dir.Path);
+        var installer = new AgentInstaller(dir.Path);
         installer.Install("codex");
         var mine = target.GetCommandPath("save-context");
         Write(mine, "mine");

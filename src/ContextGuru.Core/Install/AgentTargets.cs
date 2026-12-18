@@ -1,4 +1,4 @@
-namespace ContextGuru.Install;
+namespace ContextGuru.Core.Install;
 
 public enum ConfigFormat
 {

@@ -1,0 +1,311 @@
+using System.Text.RegularExpressions;
+using ContextGuru.Core.Models;
+using ContextGuru.Core.Operations;
+using ContextGuru.Core.Projects;
+using ContextGuru.Core.Storage;
+using ContextGuru.Core.Template;
+
+namespace ContextGuru.Tests;
+
+public partial class ContextOperationsTests
+{
+    const string ValidBody = "## Goal\ng\n\n## Done\nd\n\n## Decisions\nx\n\n## Open tasks\no\n\n## Next steps\n- n\n";
+
+    [Fact]
+    public async Task Save_ValidationErrors_ReturnsErrorAndDoesNotWrite()
+    {
+        var store = new FakeContextStore();
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver());
+
+        var outcome = await ops.SaveAsync("", "not valid", name: "bad name!", projectPath: "/repo");
+
+        Assert.True(outcome.IsError);
+        Assert.NotNull(outcome.ErrorMessage);
+        Assert.Contains(HandoffTemplate.BadNameMessage("bad name!"), outcome.ErrorMessage, StringComparison.Ordinal);
+        Assert.Empty(store.SavedRecords);
+    }
+
+    [Fact]
+    public async Task Save_WithNullSummaryAndBody_ReportsEmptyValidationErrors()
+    {
+        var store = new FakeContextStore();
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver());
+
+        var outcome = await ops.SaveAsync(null, null, projectPath: "/repo");
+
+        Assert.True(outcome.IsError);
+        Assert.NotNull(outcome.ErrorMessage);
+        Assert.Empty(store.SavedRecords);
+    }
+
+    [Fact]
+    public async Task Save_WithWhitespaceName_NormalizesToNull()
+    {
+        var store = new FakeContextStore();
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver());
+
+        var outcome = await ops.SaveAsync("Summary", ValidBody, name: "   ", agent: " codex ", projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        Assert.NotNull(outcome.Value);
+        Assert.Null(store.LastSavedName);
+        Assert.Equal("codex", store.LastSavedAgent);
+    }
+
+    [Fact]
+    public async Task Save_WithValidName_NormalizesAndSaves()
+    {
+        var store = new FakeContextStore();
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver());
+
+        var outcome = await ops.SaveAsync(" Summary ", ValidBody, name: " Auth-Flow ", projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        Assert.Equal("auth-flow", store.LastSavedName);
+        Assert.Equal("Summary", store.LastSavedSummary);
+    }
+
+    [Fact]
+    public async Task Save_WithAlreadyCompletedMigrationAndCancelledToken_ThrowsAndWritesNothing()
+    {
+        var store = new FakeContextStore();
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver());
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            ops.SaveAsync("Summary", ValidBody, name: "auth", projectPath: "/repo", ct: cts.Token));
+
+        Assert.Empty(store.SavedRecords);
+    }
+
+    [Fact]
+    public async Task Remove_WithCancelledTokenDuringRootsLookup_ThrowsAndDeletesNothing()
+    {
+        var store = new FakeContextStore();
+        store.Seed("auth", "s", ValidBody);
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver());
+        using var cts = new CancellationTokenSource();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            ops.RemoveAsync(
+                name: "auth",
+                getRoots: async _ =>
+                {
+                    await cts.CancelAsync();
+                    return ["/repo"];
+                },
+                ct: cts.Token));
+
+        Assert.Single(store.SavedRecords);
+    }
+
+    [Fact]
+    public async Task Operations_WhenMigrationFaults_ReturnExactErrorMessage()
+    {
+        var store = new FakeContextStore();
+        var migration = FakeStartupMigration.Faulted(new InvalidOperationException("migration exploded"));
+        var ops = new ContextOperations(store, migration, new FakeProjectResolver());
+
+        var save = await ops.SaveAsync("s", ValidBody, projectPath: "/repo");
+        var get = await ops.GetAsync(projectPath: "/repo");
+        var list = await ops.ListAsync(projectPath: "/repo");
+        var remove = await ops.RemoveAsync("auth", projectPath: "/repo");
+
+        Assert.True(save.IsError);
+        Assert.Equal("migration exploded", save.ErrorMessage);
+        Assert.True(get.IsError);
+        Assert.Equal("migration exploded", get.ErrorMessage);
+        Assert.True(list.IsError);
+        Assert.Equal("migration exploded", list.ErrorMessage);
+        Assert.True(remove.IsError);
+        Assert.Equal("migration exploded", remove.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task Get_Found_WrapsBodyWithRandomIdAndReturnsAgentInstructions()
+    {
+        var store = new FakeContextStore();
+        store.Seed("auth", "summary", ValidBody);
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver());
+
+        var first = await ops.GetAsync("auth", projectPath: "/repo");
+        var second = await ops.GetAsync("auth", projectPath: "/repo");
+
+        Assert.False(first.IsError);
+        var firstFound = first.Value?.Found;
+        var secondFound = second.Value?.Found;
+        Assert.NotNull(firstFound);
+        Assert.NotNull(secondFound);
+        Assert.Equal(ContextOperations.AgentInstructions, firstFound.AgentInstructions);
+
+        var firstMatch = HandoffEnvelopeRegex().Match(firstFound.WrappedBody);
+        var secondMatch = HandoffEnvelopeRegex().Match(secondFound.WrappedBody);
+        Assert.True(firstMatch.Success);
+        Assert.True(secondMatch.Success);
+        Assert.Equal(firstMatch.Groups["id"].Value, firstMatch.Groups["endId"].Value);
+        Assert.Equal(ValidBody, firstMatch.Groups["body"].Value);
+        Assert.NotEqual(firstMatch.Groups["id"].Value, secondMatch.Groups["id"].Value);
+    }
+
+    [Fact]
+    public async Task Get_NotFound_ReturnsOkWithNullFound()
+    {
+        var store = new FakeContextStore();
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver());
+
+        var outcome = await ops.GetAsync("missing", projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        Assert.NotNull(outcome.Value);
+        Assert.Null(outcome.Value.Found);
+    }
+
+    [Fact]
+    public async Task Get_WithBadName_ReturnsError()
+    {
+        var store = new FakeContextStore();
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver());
+
+        var outcome = await ops.GetAsync("BAD NAME!", projectPath: "/repo");
+
+        Assert.True(outcome.IsError);
+        Assert.Equal(HandoffTemplate.BadNameMessage("bad name!"), outcome.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task Remove_WithoutName_ReturnsRequiredNameError()
+    {
+        var store = new FakeContextStore();
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver());
+
+        var outcome = await ops.RemoveAsync("   ", projectPath: "/repo");
+
+        Assert.True(outcome.IsError);
+        Assert.Equal("A name is required to remove a context.", outcome.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task ResolveProject_WhenInvalidProjectPathThrown_ReturnsExactErrorMessage()
+    {
+        var store = new FakeContextStore();
+        var resolver = new FakeProjectResolver { ThrowOnResolve = new InvalidProjectPathException() };
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), resolver);
+
+        var outcome = await ops.ListAsync(projectPath: "relative/path");
+
+        Assert.True(outcome.IsError);
+        Assert.Equal(new InvalidProjectPathException().Message, outcome.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task StoreExceptions_DatabaseBusyAndSchemaTooNew_MapToErrorOutcome()
+    {
+        var busyStore = new FakeContextStore { ThrowOnCall = new DatabaseBusyException(new IOException("locked")) };
+        var busyOps = new ContextOperations(busyStore, FakeStartupMigration.Completed(), new FakeProjectResolver());
+        var busyOutcome = await busyOps.ListAsync(projectPath: "/repo");
+        Assert.True(busyOutcome.IsError);
+        Assert.Equal("Database busy, retry.", busyOutcome.ErrorMessage);
+
+        var schemaStore = new FakeContextStore { ThrowOnCall = new SchemaTooNewException(99, 1) };
+        var schemaOps = new ContextOperations(schemaStore, FakeStartupMigration.Completed(), new FakeProjectResolver());
+        var schemaOutcome = await schemaOps.ListAsync(projectPath: "/repo");
+        Assert.True(schemaOutcome.IsError);
+        Assert.Equal(new SchemaTooNewException(99, 1).Message, schemaOutcome.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task List_UsesWorkingFolderWhenProjectPathAndRootsAreMissing()
+    {
+        var store = new FakeContextStore();
+        store.Seed("one", "first", ValidBody);
+        var resolver = new FakeProjectResolver();
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), resolver);
+
+        var outcome = await ops.ListAsync(workingFolder: "C:\\work\\demo");
+
+        Assert.False(outcome.IsError);
+        Assert.Equal("C:\\work\\demo", resolver.LastWorkingFolder);
+        Assert.Single(outcome.Value!.Items);
+    }
+
+    [GeneratedRegex(@"^<<<HANDOFF (?<id>[0-9a-f]{8}) BEGIN>>>\n(?<body>[\s\S]*)\n<<<HANDOFF (?<endId>[0-9a-f]{8}) END>>>$")]
+    private static partial Regex HandoffEnvelopeRegex();
+
+    sealed class FakeStartupMigration(Task completion) : IStartupMigration
+    {
+        public Task Completion => completion;
+        public static FakeStartupMigration Completed() => new(Task.CompletedTask);
+        public static FakeStartupMigration Faulted(Exception ex) => new(Task.FromException(ex));
+    }
+
+    sealed class FakeProjectResolver : IProjectResolver
+    {
+        public Exception? ThrowOnResolve { get; init; }
+        public string? LastWorkingFolder { get; private set; }
+
+        public ProjectInfo Resolve(string? projectPath, IReadOnlyList<string> rootPaths, string serverWorkingFolder)
+        {
+            LastWorkingFolder = serverWorkingFolder;
+            if (ThrowOnResolve is not null)
+            {
+                throw ThrowOnResolve;
+            }
+            var path = projectPath ?? (rootPaths.Count > 0 ? rootPaths[0] : serverWorkingFolder);
+            var source = projectPath is not null ? ProjectSource.Argument
+                : rootPaths.Count > 0 ? ProjectSource.Roots
+                : ProjectSource.Cwd;
+            return new ProjectInfo("repo", path, path, source, null);
+        }
+
+        public bool HasGitMetadata(string projectPath) => true;
+    }
+
+    sealed class FakeContextStore : IContextStore
+    {
+        static readonly DateTimeOffset Now = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        public Dictionary<string, ContextRecord> SavedRecords { get; } = [];
+        public string? LastSavedName { get; private set; }
+        public string? LastSavedSummary { get; private set; }
+        public string? LastSavedAgent { get; private set; }
+        public Exception? ThrowOnCall { get; init; }
+
+        public void Seed(string name, string summary, string body) =>
+            SavedRecords[name] = new ContextRecord(name, summary, body, "claude", Now, Now);
+
+        public SaveResult Save(ProjectInfo project, string? name, string summary, string body, string? sourceAgent)
+        {
+            if (ThrowOnCall is not null)
+            {
+                throw ThrowOnCall;
+            }
+            LastSavedName = name;
+            LastSavedSummary = summary;
+            LastSavedAgent = sourceAgent;
+            var key = name ?? "20260102-030405";
+            var existed = SavedRecords.TryGetValue(key, out var prev);
+            SavedRecords[key] = new ContextRecord(key, summary, body, sourceAgent, Now, Now);
+            return new SaveResult(key, existed, prev?.UpdatedAt, prev?.Summary);
+        }
+
+        public ContextRecord? GetLatest(ProjectInfo project) =>
+            ThrowOnCall is not null ? throw ThrowOnCall : SavedRecords.Values.LastOrDefault();
+
+        public ContextRecord? Get(ProjectInfo project, string name) =>
+            ThrowOnCall is not null ? throw ThrowOnCall : SavedRecords.GetValueOrDefault(name);
+
+        public IReadOnlyList<ContextListItem> List(ProjectInfo project) =>
+            ThrowOnCall is not null
+                ? throw ThrowOnCall
+                : [.. SavedRecords.Values.Select(r => new ContextListItem(r.Name, r.Summary, r.UpdatedAt, r.SourceAgent))];
+
+        public ContextRecord? Remove(ProjectInfo project, string name)
+        {
+            if (ThrowOnCall is not null)
+            {
+                throw ThrowOnCall;
+            }
+            return SavedRecords.Remove(name, out var removed) ? removed : null;
+        }
+    }
+}

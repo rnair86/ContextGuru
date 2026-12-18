@@ -1,12 +1,15 @@
 using System.Diagnostics;
 using ContextGuru.Core.Models;
 using ContextGuru.Core.Projects;
+using ContextGuru.Infrastructure.Projects;
 
 namespace ContextGuru.Tests;
 
 public class ProjectResolverTests
 {
     const string HomeWarning = "Project root is the home folder or a filesystem root, so contexts are scoped to it.";
+
+    static readonly FileSystemProjectResolver ProjectResolver = new();
 
     [Fact]
     public void Resolve_ArgumentBeatsRootsAndCwd()
@@ -125,7 +128,7 @@ public class ProjectResolverTests
     [Fact]
     public void RootPathsFromUris_KeepsOnlyFileUris()
     {
-        var paths = ProjectResolver.RootPathsFromUris(["file:///C:/My%20Repo", "https://x"]);
+        var paths = ProjectKey.RootPathsFromUris(["file:///C:/My%20Repo", "https://x"]);
         var one = Assert.Single(paths);
         Assert.EndsWith("My Repo", one, StringComparison.Ordinal);
     }
@@ -134,7 +137,7 @@ public class ProjectResolverTests
     [Fact]
     public void RootPathsFromUris_IgnoresBarePaths()
     {
-        var one = Assert.Single(ProjectResolver.RootPathsFromUris(["C:/Other", "file:///C:/Repo"]));
+        var one = Assert.Single(ProjectKey.RootPathsFromUris(["C:/Other", "file:///C:/Repo"]));
         Assert.EndsWith("Repo", one, StringComparison.Ordinal);
     }
 
@@ -226,9 +229,9 @@ public class ProjectResolverTests
     [InlineData("C:/Users/Me/Repo", @"c:\users\me\repo")]
     [InlineData(@"C:\", @"c:\")]
     [InlineData(@"\\Server\Share\Repo", @"\\server\share\repo")]
-    public void MakeKey_Windows(string path, string key) => Assert.Equal(key, ProjectResolver.MakeKey(path, true));
+    public void MakeKey_Windows(string path, string key) => Assert.Equal(key, ProjectKey.MakeKey(path, true));
 
-    [Fact] public void MakeKey_Linux_IsUnchanged() => Assert.Equal("/home/Me/Repo", ProjectResolver.MakeKey("/home/Me/Repo", false));
+    [Fact] public void MakeKey_Linux_IsUnchanged() => Assert.Equal("/home/Me/Repo", ProjectKey.MakeKey("/home/Me/Repo", false));
 
     [Fact]
     public void Resolve_DifferentSpellingsOfOneFolder_GiveOneKey()

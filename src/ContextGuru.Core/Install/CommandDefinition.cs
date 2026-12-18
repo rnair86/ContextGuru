@@ -1,4 +1,4 @@
-namespace ContextGuru.Install;
+namespace ContextGuru.Core.Install;
 
 internal sealed record CommandDefinition(string Name, string ToolName)
 {
