@@ -19,7 +19,7 @@ public sealed class CodexCliConfigRegistrar : IAgentConfigRegistrar
     // Codex owns its TOML: ask the codex CLI to add the entry. An entry that is already right is left alone, extra keys included.
     public void Register(AgentTarget target)
     {
-        var codexPath = Find(CodexSearchPath ?? Environment.GetEnvironmentVariable("PATH"));
+        var codexPath = FindCodex();
         var home = Path.GetDirectoryName(target.ConfigPath)!;
         Directory.CreateDirectory(home);
         if (!IsRegistered(codexPath, home))
@@ -33,11 +33,13 @@ public sealed class CodexCliConfigRegistrar : IAgentConfigRegistrar
         // No config means nothing is registered, so codex is not needed.
         if (Path.Exists(target.ConfigPath))
         {
-            var codexPath = Find(CodexSearchPath ?? Environment.GetEnvironmentVariable("PATH"));
+            var codexPath = FindCodex();
             var home = Path.GetDirectoryName(target.ConfigPath)!;
             RunWithBackup(target.ConfigPath, () => RunChecked(codexPath, home, "mcp", "remove", ServerName));
         }
     }
+
+    string FindCodex() => Find(CodexSearchPath ?? Environment.GetEnvironmentVariable("PATH"));
 
     /// <summary>Finds codex by hand in the fully qualified PATH entries, so a codex in the current folder is never run.</summary>
     internal static string Find(string? searchPath)

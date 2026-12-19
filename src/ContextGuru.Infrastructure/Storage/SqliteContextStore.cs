@@ -24,19 +24,19 @@ public sealed class SqliteContextStore(string dbPath, TimeProvider time) : ICont
 
         // A bare file name has an empty folder: the current folder already exists.
         var folder = Path.GetDirectoryName(path)!;
-        if (OperatingSystem.IsWindows())
+        if (folder.Length > 0)
         {
-            if (folder.Length > 0)
+            if (OperatingSystem.IsWindows())
             {
                 Directory.CreateDirectory(folder);
             }
-        }
-        else
-        {
-            if (folder.Length > 0)
+            else
             {
                 Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             }
+        }
+        if (!OperatingSystem.IsWindows())
+        {
             if (!File.Exists(path))
             {
                 using var _ = new FileStream(path, new FileStreamOptions

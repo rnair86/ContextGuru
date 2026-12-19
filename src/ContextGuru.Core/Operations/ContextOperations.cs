@@ -95,15 +95,10 @@ public sealed class ContextOperations(IContextStore store, IStartupMigration mig
         GuardAsync(async () =>
         {
             List<string> problems = [];
-            var trimmed = (name ?? "").Trim();
-            string? normalized = null;
-            if (trimmed.Length == 0)
+            var normalized = NormalizeOptionalName(name, problems);
+            if (normalized is null)
             {
                 problems.Add("A name is required to remove a context.");
-            }
-            else
-            {
-                normalized = NormalizeOptionalName(trimmed, problems);
             }
             var project = await ResolveProjectAsync(projectPath, getRoots, workingFolder, problems, ct);
             if (project is null || problems.Count > 0)
