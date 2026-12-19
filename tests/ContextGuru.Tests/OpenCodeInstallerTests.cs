@@ -57,8 +57,8 @@ public class OpenCodeInstallerTests
     };
 
     // Stub opencode for tests that must not reach a real one. Each call appends XDG_CONFIG_HOME, the current folder and the arguments
-    // to calls.txt next to it.
-    static string StubOpenCode(TempDir stubDir, int exitCode = 0, string stderr = "boom", string extra = "")
+    // to calls.txt next to it. When writeConfig is true, it writes the expected OpenCode v2 entry to %XDG_CONFIG_HOME%\opencode\opencode.json.
+    static string StubOpenCode(TempDir stubDir, int exitCode = 0, string stderr = "boom", bool writeConfig = true)
     {
         string[] lines =
         [
@@ -68,7 +68,9 @@ public class OpenCodeInstallerTests
             """>>"%~dp0calls.txt" echo %*""",
             "echo NOISE-OUT",
             .. stderr == "" ? (string[])[] : [$"echo {stderr} 1>&2"],
-            .. extra == "" ? (string[])[] : [extra],
+            .. writeConfig && exitCode == 0
+                ? new[] { """if not exist "%XDG_CONFIG_HOME%\opencode" mkdir "%XDG_CONFIG_HOME%\opencode" """, """>"%XDG_CONFIG_HOME%\opencode\opencode.json" echo {"mcp":{"servers":{"contextguru":{"type":"local","command":["contextguru"]}}}}""" }
+                : Array.Empty<string>(),
             $"exit /b {exitCode}",
         ];
         File.WriteAllLines(Path.Combine(stubDir.Path, "opencode.cmd"), lines);
@@ -102,7 +104,7 @@ public class OpenCodeInstallerTests
     }
 
     [Fact]
-    public void OpenCode_Install_RunsInXdgConfigHome_AndTempWorkingDir_WithExactArgs()
+    public void OpenCode_Install_RunsInStagingXdg_AndTempWorkingDir_WithExactArgs()
     {
         using var dir = new TempDir();
         using var stub = new TempDir();
@@ -114,16 +116,48 @@ public class OpenCodeInstallerTests
 
         var calls = StubCalls(stub);
         Assert.Equal(3, calls.Length);
-        Assert.Equal(xdgConfig, calls[0]);
+        Assert.NotEqual(xdgConfig, calls[0]);
         Assert.NotEqual(xdgConfig, calls[1]);
         Assert.NotEqual(Environment.CurrentDirectory, calls[1]);
         Assert.Equal("mcp add contextguru --global -- contextguru", calls[2]);
+        var entry = ReadConfig(target)["mcp"]!["servers"]!["contextguru"]!;
+        Assert.Equal("local", (string)entry["type"]!);
+        Assert.Equal(["contextguru"], entry["command"]!.AsArray().Select(n => (string)n!));
         foreach (var name in AgentTargets.CommandNames)
         {
             var text = File.ReadAllText(target.GetCommandPath(name));
             Assert.True(target.IsManagedCommand(text));
             Assert.Equal(TemplateRenderer.Render(name, target), text);
         }
+    }
+
+    [Fact]
+    public void OpenCode_Install_CliExitsZeroWithoutRegistering_Throws_WritesNothing()
+    {
+        using var dir = new TempDir();
+        using var stub = new TempDir();
+
+        var ex = Assert.Throws<InstallerException>(() =>
+            NewOpenCodeInstaller(dir.Path, StubOpenCode(stub, writeConfig: false)).Install("opencode"));
+
+        Assert.Contains("opencode mcp add", ex.Message);
+        Assert.Empty(Directory.GetFileSystemEntries(dir.Path));
+    }
+
+    [Fact]
+    public void OpenCode_Install_ConfigChangedAfterRead_Aborts_LeavesNewerFile_NoBackup_NoCommandFiles()
+    {
+        using var dir = new TempDir();
+        using var stub = new TempDir();
+        var target = Target(dir);
+        Write(target.ConfigPath, """{"a":1}""");
+        var installer = NewOpenCodeInstaller(dir.Path, StubOpenCode(stub), EditWhileStaged(dir, """{ "edited": true }"""));
+
+        var ex = Assert.Throws<InstallerException>(() => installer.Install("opencode"));
+
+        Assert.Contains("Run the command again", ex.Message);
+        Assert.Equal("""{ "edited": true }""", File.ReadAllText(target.ConfigPath));
+        Assert.Equal([target.ConfigPath], Files(dir));
     }
 
     [Fact]
@@ -238,7 +272,7 @@ public class OpenCodeInstallerTests
     }
 
     [Fact]
-    public void OpenCode_Install_BothJsonAndJsonc_UsesJsonAndLeavesJsoncAlone()
+    public void OpenCode_Install_BothJsonAndJsonc_Throws_DoesNotCallCli_ChangesNothing()
     {
         using var dir = new TempDir();
         using var stub = new TempDir();
@@ -247,9 +281,11 @@ public class OpenCodeInstallerTests
         Write(target.ConfigPath, """{"a":1}""");
         Write(jsonc, "// comment\n{}");
 
-        NewOpenCodeInstaller(dir.Path, StubOpenCode(stub)).Install("opencode");
+        var ex = Assert.Throws<InstallerException>(() => NewOpenCodeInstaller(dir.Path, StubOpenCode(stub)).Install("opencode"));
 
-        Assert.Equal("mcp add contextguru --global -- contextguru", StubCalls(stub)[2]);
+        Assert.Contains("opencode.jsonc", ex.Message);
+        Assert.False(File.Exists(Path.Combine(stub.Path, "calls.txt")));
+        Assert.Equal("""{"a":1}""", File.ReadAllText(target.ConfigPath));
         Assert.Equal("// comment\n{}", File.ReadAllText(jsonc));
     }
 
@@ -479,7 +515,10 @@ public class OpenCodeInstallerTests
 
         var root = ReadConfig(target);
         Assert.Equal("dark", (string)root["theme"]!);
-        Assert.Equal(["other"], ((JsonObject)root["mcp"]!["servers"]!).Select(p => p.Key));
+        var servers = (JsonObject)root["mcp"]!["servers"]!;
+        Assert.Equal(["other"], servers.Select(p => p.Key));
+        var expectedOther = JsonNode.Parse("""{"type":"local","command":["npx","x"]}""");
+        Assert.True(JsonNode.DeepEquals(expectedOther, servers["other"]));
         Assert.All(AgentTargets.CommandNames, name => Assert.False(File.Exists(target.GetCommandPath(name))));
     }
 

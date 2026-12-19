@@ -7,9 +7,6 @@ public sealed class JsonAgentConfigRegistrar : IAgentConfigRegistrar
 {
     const string ServerName = "contextguru";
 
-    // Preserved for CodexCliConfigRegistrar which parses `codex mcp get --json` with the same duplicate-key rules.
-    internal static readonly System.Text.Json.JsonDocumentOptions ParseOptions = StrictJsonConfig.ParseOptions;
-
     // Test hook, called once the config's temp file is written, just before the re-check and the replace. Lets a test change the file at that moment.
     internal Action<string>? BeforeConfigWrite { get; init; }
 

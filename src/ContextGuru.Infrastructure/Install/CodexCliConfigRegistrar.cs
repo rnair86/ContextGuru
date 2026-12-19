@@ -56,7 +56,7 @@ public sealed class CodexCliConfigRegistrar : IAgentConfigRegistrar
         // InvalidOperationException when a string cannot be decoded (a lone surrogate escape): at the parse for a key, at TryGetValue for a value.
         try
         {
-            var root = JsonNode.Parse(stdout, documentOptions: JsonAgentConfigRegistrar.ParseOptions);
+            var root = JsonNode.Parse(stdout, documentOptions: StrictJsonConfig.ParseOptions);
             if (root is not JsonObject { } obj || obj["transport"] is not JsonObject transport || AsString(transport["type"]) is not { } type)
             {
                 throw Unreadable();

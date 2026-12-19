@@ -21,8 +21,7 @@ public sealed class OpenCodeConfigRegistrar : IAgentConfigRegistrar
     public void Register(AgentTarget target)
     {
         var configDir = Path.GetDirectoryName(target.ConfigPath)!;
-        var xdgConfigHome = Path.GetDirectoryName(configDir)!;
-        RejectUnsupportedJsonc(configDir, target.ConfigPath);
+        RejectUnsupportedJsonc(configDir);
 
         // Parse first: OpenCode v2 silently corrupts malformed JSON instead of failing.
         var configPath = AtomicFileWriter.ResolveLink(target.ConfigPath);
@@ -35,30 +34,20 @@ public sealed class OpenCodeConfigRegistrar : IAgentConfigRegistrar
         }
 
         var openCodePath = FindOpenCode();
-        Directory.CreateDirectory(configDir);
-        var tempCwd = Directory.CreateTempSubdirectory("cg-opencode-").FullName;
-        try
+        var staged = StageCliRegister(openCodePath, config?.Bytes, configPath);
+
+        if (GetServers(staged.Root) is not { } stagedServers || !JsonNode.DeepEquals(stagedServers[ServerName], entry))
         {
-            AgentCli.RunWithBackup(configPath, () =>
-                AgentCli.RunCheckedIn(Cli, openCodePath, xdgConfigHome, tempCwd, "mcp", "add", ServerName, "--global", "--", ServerName));
+            throw new InstallerException("`opencode mcp add` exited 0 but did not register contextguru as expected.");
         }
-        finally
-        {
-            try
-            {
-                Directory.Delete(tempCwd, recursive: true);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                // Best-effort cleanup so a locked file never masks the real installer result.
-            }
-        }
+
+        StrictJsonConfig.Write(configPath, staged.Root, config?.Bytes, BeforeConfigWrite);
     }
 
     public void Unregister(AgentTarget target)
     {
         var configDir = Path.GetDirectoryName(target.ConfigPath)!;
-        RejectUnsupportedJsonc(configDir, target.ConfigPath);
+        RejectUnsupportedJsonc(configDir);
 
         var configPath = AtomicFileWriter.ResolveLink(target.ConfigPath);
         var config = StrictJsonConfig.Read(configPath, ValidateShape);
@@ -69,12 +58,46 @@ public sealed class OpenCodeConfigRegistrar : IAgentConfigRegistrar
         }
     }
 
+    // Runs `opencode mcp add --global` against a throwaway copy so concurrent edits, malformed output, ACLs and symlinks are guarded by StrictJsonConfig.Write.
+    static StrictJsonConfig.ConfigFile StageCliRegister(string openCodePath, byte[]? originalBytes, string realConfigPath)
+    {
+        var tempRoot = Directory.CreateTempSubdirectory("cg-opencode-").FullName;
+        try
+        {
+            var stagingXdg = Directory.CreateDirectory(Path.Combine(tempRoot, "xdg")).FullName;
+            var stagingConfigDir = Directory.CreateDirectory(Path.Combine(stagingXdg, "opencode")).FullName;
+            var stagingCwd = Directory.CreateDirectory(Path.Combine(tempRoot, "cwd")).FullName;
+            var stagingConfigPath = Path.Combine(stagingConfigDir, "opencode.json");
+
+            if (originalBytes is not null)
+            {
+                File.WriteAllBytes(stagingConfigPath, originalBytes);
+            }
+
+            AgentCli.RunCheckedIn(Cli, openCodePath, stagingXdg, stagingCwd, "mcp", "add", ServerName, "--global", "--", ServerName);
+
+            return StrictJsonConfig.Read(stagingConfigPath, ValidateShape)
+                ?? throw new InstallerException($"opencode mcp add did not write {realConfigPath}.");
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Best-effort cleanup so a locked file never masks the real installer result.
+            }
+        }
+    }
+
     string FindOpenCode() => AgentCli.Find(Cli, OpenCodeSearchPath ?? Environment.GetEnvironmentVariable("PATH"));
 
-    static void RejectUnsupportedJsonc(string configDir, string configPath)
+    static void RejectUnsupportedJsonc(string configDir)
     {
         var jsoncPath = Path.Combine(configDir, "opencode.jsonc");
-        if (!Path.Exists(configPath) && Path.Exists(jsoncPath))
+        if (Path.Exists(jsoncPath))
         {
             throw new InstallerException($"Found {jsoncPath}, which is not supported because it may contain JSONC comments. Nothing was changed.");
         }
