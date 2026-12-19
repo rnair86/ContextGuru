@@ -52,9 +52,12 @@ internal static class AgentCli
         }
     }
 
-    internal static void RunChecked(AgentCliSpec spec, string cliPath, string home, params string[] args)
+    internal static void RunChecked(AgentCliSpec spec, string cliPath, string home, params string[] args) =>
+        RunCheckedIn(spec, cliPath, home, home, args);
+
+    internal static void RunCheckedIn(AgentCliSpec spec, string cliPath, string home, string workingDirectory, params string[] args)
     {
-        var (code, _, stderr) = Run(spec, cliPath, home, args);
+        var (code, _, stderr) = RunIn(spec, cliPath, home, workingDirectory, args);
         if (code != 0)
         {
             // The CLI normally explains itself on stderr. Without it, name the call and the exit code.
@@ -64,7 +67,10 @@ internal static class AgentCli
 
     // Both streams are captured, so nothing from the CLI reaches our stdout.
     // Arguments must be literals we control: a .cmd shim runs through cmd.exe, which does not escape its metacharacters.
-    internal static (int Code, string Stdout, string Stderr) Run(AgentCliSpec spec, string cliPath, string home, params string[] args)
+    internal static (int Code, string Stdout, string Stderr) Run(AgentCliSpec spec, string cliPath, string home, params string[] args) =>
+        RunIn(spec, cliPath, home, home, args);
+
+    internal static (int Code, string Stdout, string Stderr) RunIn(AgentCliSpec spec, string cliPath, string home, string workingDirectory, params string[] args)
     {
         var info = new ProcessStartInfo(cliPath)
         {
@@ -73,7 +79,7 @@ internal static class AgentCli
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             CreateNoWindow = true,
-            WorkingDirectory = home,
+            WorkingDirectory = workingDirectory,
         };
         foreach (var arg in args)
         {

@@ -17,10 +17,10 @@ public class InstallerTests
     static AgentTarget Target(string agent, TempDir dir) => AgentTargets.For(agent, dir.Path);
 
     static AgentInstaller NewJsonInstaller(string baseFolder, Action<string> beforeConfigWrite) =>
-        new(baseFolder, [new JsonAgentConfigRegistrar { BeforeConfigWrite = beforeConfigWrite }, new CodexCliConfigRegistrar()]);
+        new(baseFolder, [new JsonAgentConfigRegistrar { BeforeConfigWrite = beforeConfigWrite }, new CodexCliConfigRegistrar(), new OpenCodeConfigRegistrar()]);
 
     static AgentInstaller NewCodexInstaller(string baseFolder, string codexSearchPath) =>
-        new(baseFolder, [new JsonAgentConfigRegistrar(), new CodexCliConfigRegistrar { CodexSearchPath = codexSearchPath }]);
+        new(baseFolder, [new JsonAgentConfigRegistrar(), new CodexCliConfigRegistrar { CodexSearchPath = codexSearchPath }, new OpenCodeConfigRegistrar()]);
 
     static void Write(string path, string text)
     {
@@ -1163,7 +1163,7 @@ public class InstallerTests
         var (code, _, error) = RunInstaller(dir, "install", "--agent", "nope");
 
         Assert.Equal(2, code);
-        Assert.Equal("Usage: contextguru install|uninstall --agent claude|codex|cursor|antigravity", error.Trim());
+        Assert.Equal("Usage: contextguru install|uninstall --agent claude|codex|cursor|antigravity|opencode", error.Trim());
     }
 
     [Fact]
@@ -1277,7 +1277,7 @@ public class InstallerTests
 
         Assert.Equal(2, result.ExitCode);
         Assert.Empty(result.Stdout);
-        Assert.Contains("install|uninstall --agent claude|codex|cursor|antigravity", result.Stderr);
+        Assert.Contains("install|uninstall --agent claude|codex|cursor|antigravity|opencode", result.Stderr);
     }
 
     [Fact]
@@ -1332,4 +1332,5 @@ public class InstallerTests
 
         Assert.Equal("Could not find codex on the PATH. Install the Codex CLI and try again.", ex.Message);
     }
+
 }
