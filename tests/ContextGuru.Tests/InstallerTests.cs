@@ -129,15 +129,15 @@ public class InstallerTests
         Install_UnmarkedCommandFile_IsBackedUpToBak_ThenBak1_ThenBak2("codex");
 
     [Theory]
-    [InlineData("claude")]
-    [InlineData("cursor")]
-    [InlineData("antigravity")]
-    public void Install_StaleMarkedCommandFile_IsRewrittenWithoutBackup(string agent)
+    [InlineData("claude", false)]
+    [InlineData("cursor", false)]
+    [InlineData("antigravity", true)]
+    public void Install_StaleMarkedCommandFile_IsRewrittenWithoutBackup(string agent, bool usesSkillLayout)
     {
         using var dir = new TempDir();
         var target = Target(agent, dir);
         var save = target.GetCommandPath("save-context");
-        var stale = target.UsesSkillLayout
+        var stale = usesSkillLayout
             ? "---\nname: cg-save-context\ndescription: old\n---\n" + AgentTargets.ManagedMarker + "\nold text"
             : AgentTargets.ManagedMarker + "\nold text";
         Write(save, stale);
