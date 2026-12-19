@@ -58,7 +58,7 @@ internal static class AgentCli
         if (code != 0)
         {
             // The CLI normally explains itself on stderr. Without it, name the call and the exit code.
-            throw new InstallerException(stderr.Trim() is { Length: > 0 } message ? message : $"{spec.Command} {args[0]} {args[1]} failed with exit code {code}.");
+            throw new InstallerException(stderr.Trim() is { Length: > 0 } message ? message : $"{spec.Command} {string.Join(' ', args.Take(2))} failed with exit code {code}.");
         }
     }
 

@@ -1271,6 +1271,19 @@ public class InstallerTests
     }
 
     [Fact]
+    public void Installer_DefaultRegistrars_CoverEveryAgentName()
+    {
+        using var dir = new TempDir();
+        var installer = new AgentInstaller(dir.Path);
+
+        foreach (var agent in AgentTargets.Names)
+        {
+            // A missing registrar would throw here before anything else could.
+            Assert.DoesNotContain("No config registrar", Record.Exception(() => installer.Uninstall(agent))?.Message ?? "");
+        }
+    }
+
+    [Fact]
     public void Codex_NotFound_MessageIsUnchanged()
     {
         using var dir = new TempDir();

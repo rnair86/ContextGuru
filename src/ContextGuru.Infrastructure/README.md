@@ -6,7 +6,7 @@ Implements the concrete I/O adapters for `ContextGuru.Core` seams. References on
 ## Contents
 - `Storage/`: `Migrations`, `SqliteContextStore` (`IContextStore`), `SqliteStartupMigration` (`IStartupMigration`), and `SqliteDatabaseDiagnostics` (`IDatabaseDiagnostics`).
 - `Projects/`: `FileSystemProjectResolver` (`IProjectResolver`), using `ProjectKey.MakeKey` for canonical storage keys.
-- `Install/`: `AtomicFileWriter`, `JsonAgentConfigRegistrar` (`ConfigFormat.Json`), `CodexCliConfigRegistrar` (`ConfigFormat.Toml`), and `AgentInstaller`.
+- `Install/`: `AtomicFileWriter`, `JsonAgentConfigRegistrar` (agents `claude`, `cursor`), `CodexCliConfigRegistrar` (agent `codex`), `AgentCli` (shared helpers for registrars that run an agent CLI), and `AgentInstaller` (picks the registrar by agent name).
 
 ## Verification
 - Run: `dotnet test ContextGuru.slnx -c Release`
