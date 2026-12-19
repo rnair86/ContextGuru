@@ -27,7 +27,7 @@ The user is a developer who switches between coding agents. Success means one `i
 See the installer section of `docs/designs/contextguru.md`.
 
 *   `AgentTargets.For(agent, baseFolder)` (`src/ContextGuru.Core/Install/AgentTargets.cs`) is a `switch` with one arm per agent. It returns an `AgentTarget` that holds the config path, config format (Json or Toml), command folder, file extension, argument placeholder, tool-name format, managed marker and skill layout flag.
-*   `AgentInstaller` (`src/ContextGuru.Infrastructure/Install/AgentInstaller.cs`) picks a registrar by `ConfigFormat`. `JsonAgentConfigRegistrar` writes `mcpServers.contextguru = { "command": "contextguru", "args": [] }`. `CodexCliConfigRegistrar` runs `codex mcp add` because Codex owns its TOML.
+*   `AgentInstaller` (`src/ContextGuru.Infrastructure/Install/AgentInstaller.cs`) picks a registrar by agent name (changed in #54; before that it used `ConfigFormat`). `JsonAgentConfigRegistrar` writes `mcpServers.contextguru = { "command": "contextguru", "args": [] }`. `CodexCliConfigRegistrar` runs `codex mcp add` because Codex owns its TOML.
 *   `Installer.Run` (`src/ContextGuru/Install/Installer.cs`) builds its usage text and its `--agent` check from `AgentTargets.Names` (done in #44, merged). Adding an agent means adding a name there and an arm in `AgentTargets.For`.
 *   All registrars write atomically, keep a backup when changing a file they did not create, and leave unrelated keys alone.
 

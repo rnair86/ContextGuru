@@ -54,7 +54,7 @@ xUnit v2 (`xunit` 2.9.3) in `tests/ContextGuru.Tests` (325 tests). `TempDir` giv
 - `docs/designs/contextguru.md`: the design and 34-item implementation plan (phases 0 to 5)
 - `private/`: gitignored local notes (spike, acceptance, plan, reviews), not published
 - `src/ContextGuru.Core`: class library with zero NuGet packages (`Models/`, `Template/HandoffTemplate.cs`, `Projects/` with `ProjectKey` and `IProjectResolver`, `Storage/` seams `IContextStore`/`IStartupMigration`/`IDatabaseDiagnostics`, `Operations/` deep modules `ContextOperations` and `DiagnosticsRunner`, `Install/` pure targets, contracts, template renderer and embedded command templates)
-- `src/ContextGuru.Infrastructure`: class library referencing `ContextGuru.Core` and `Microsoft.Data.Sqlite` (`Storage/` SQLite store, migrations, startup migration and diagnostics; `Projects/FileSystemProjectResolver.cs`; `Install/` atomic file writer, JSON and Codex CLI registrars, `AgentInstaller`)
+- `src/ContextGuru.Infrastructure`: class library referencing `ContextGuru.Core` and `Microsoft.Data.Sqlite` (`Storage/` SQLite store, migrations, startup migration and diagnostics; `Projects/FileSystemProjectResolver.cs`; `Install/` atomic file writer, JSON and Codex CLI registrars, `AgentCli` shared CLI helpers, `AgentInstaller`)
 - `src/ContextGuru`: thin console host packaged as a `dotnet tool` (`Program.cs`, `Doctor.cs`, `Tools/` thin MCP adapter and wire records, `Install/Installer.cs` CLI runner)
 - `tests/ContextGuru.Tests`: xUnit tests plus `TempDir`, `FixedTimeProvider` and `ServerProcess`/`ServerSession` helpers
 - `local/`: `build.ps1` and `install.ps1` (Windows)

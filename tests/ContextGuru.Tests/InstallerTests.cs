@@ -1242,4 +1242,57 @@ public class InstallerTests
         Assert.Empty(result.Stdout);
         Assert.Contains("install|uninstall --agent claude|codex|cursor", result.Stderr);
     }
+
+    [Fact]
+    public void Installer_TwoRegistrarsClaimSameAgent_Throws()
+    {
+        using var dir = new TempDir();
+
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            new AgentInstaller(dir.Path, [new JsonAgentConfigRegistrar(), new JsonAgentConfigRegistrar()]));
+
+        Assert.Contains("claude", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("install")]
+    [InlineData("uninstall")]
+    public void Installer_NoRegistrarForAgent_Throws_NamingTheAgent_ChangesNothing(string verb)
+    {
+        using var dir = new TempDir();
+        new AgentInstaller(dir.Path).Install("cursor");
+        var before = Files(dir).Order().ToArray();
+        var installer = new AgentInstaller(dir.Path, [new CodexCliConfigRegistrar()]);
+
+        Action act = verb == "install" ? () => installer.Install("cursor") : () => installer.Uninstall("cursor");
+
+        var ex = Assert.Throws<InstallerException>(act);
+
+        Assert.Equal("No config registrar configured for cursor.", ex.Message);
+        Assert.Equal(before, Files(dir).Order().ToArray());
+    }
+
+    [Fact]
+    public void Installer_DefaultRegistrars_CoverEveryAgentName()
+    {
+        using var dir = new TempDir();
+        var installer = new AgentInstaller(dir.Path);
+
+        foreach (var agent in AgentTargets.Names)
+        {
+            Assert.Null(Record.Exception(() => installer.Uninstall(agent)));
+        }
+    }
+
+    [Fact]
+    public void Codex_NotFound_MessageIsUnchanged()
+    {
+        using var dir = new TempDir();
+        using var empty = new TempDir();
+        Write(Target("codex", dir).ConfigPath, "[other]\n");
+
+        var ex = Assert.Throws<InstallerException>(() => NewCodexInstaller(dir.Path, empty.Path).Install("codex"));
+
+        Assert.Equal("Could not find codex on the PATH. Install the Codex CLI and try again.", ex.Message);
+    }
 }
