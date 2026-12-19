@@ -1119,6 +1119,26 @@ public class InstallerTests
         Assert.Empty(Directory.GetFileSystemEntries(dir.Path));
     }
 
+    [Fact]
+    public void Run_UnknownAgent_PrintsUsageWithTheExistingAgents()
+    {
+        using var dir = new TempDir();
+
+        var (code, _, error) = RunInstaller(dir, "install", "--agent", "nope");
+
+        Assert.Equal(2, code);
+        Assert.Equal("Usage: contextguru install|uninstall --agent claude|codex|cursor", error.Trim());
+    }
+
+    [Fact]
+    public void AgentTargets_EveryName_HasATarget()
+    {
+        foreach (var name in AgentTargets.Names)
+        {
+            Assert.Equal(name, AgentTargets.For(name, "base").Agent);
+        }
+    }
+
     [Theory]
     [InlineData("install")]
     [InlineData("uninstall")]
