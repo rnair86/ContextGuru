@@ -34,7 +34,7 @@ jobs:
         run: dotnet build ContextGuru.slnx -c Release --no-restore
 
       - name: Test
-        run: dotnet test ContextGuru.slnx -c Release --no-build --filter "Category!=CodexCli"
+        run: dotnet test ContextGuru.slnx -c Release --no-build --filter "Category!=CodexCli&Category!=OpenCodeCli"
 
       - name: Verify formatting
         run: dotnet format ContextGuru.slnx --verify-no-changes --no-restore
