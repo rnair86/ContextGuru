@@ -16,11 +16,11 @@ This is a delta spec. It covers only what changes. Everything else (store, tools
 *   `antigravity` (Google Antigravity IDE and CLI)
 *   `opencode` (OpenCode)
 *   `grok` (xAI Grok Build CLI)
-*   `muse` (Meta Muse Code CLI), after a research spike
+*   `muse` (Meta Muse Code CLI)
 
 Cursor stays. The issue says "grok build (formerly cursor)", which is wrong: Grok Build is a separate xAI product. `--agent cursor` must keep working exactly as today.
 
-The user is a developer who switches between coding agents. Success means one `install` command per agent registers the MCP server and the four `cg-*` commands, and one `uninstall` command removes only what ContextGuru added.
+The user is a developer who switches between coding agents. Success means one `install` command per agent registers the MCP server and makes the four `cg-*` commands available (by writing them, unless Open Question 1 decides the shared skill folders are enough), and one `uninstall` command removes only what ContextGuru added.
 
 ## Current Behavior
 
@@ -35,7 +35,7 @@ See the installer section of `docs/designs/contextguru.md`.
 
 Spike #45 (2026-12-19) checked these against the tools installed on the author's Windows machine and the tools' own bundled or official docs. "Verified" means seen on a real install. Notes with commands and paths are kept in `private/spike-agent-support.md` (not published).
 
-1.  **Antigravity** (agy 1.6.1, verified). Global MCP config is `~/.gemini/config/mcp_config.json` with the top-level key `mcpServers`; stdio entries take `command`, `args`, `env`. `agy mcp add [flags] <name> <command> [args...]` also exists (flags go before the name). Skills are `SKILL.md` folders (frontmatter `name`, `description`) discovered under `~/.gemini/config/` globally and `.agents/skills/` per workspace. No slash command or argument placeholder is documented for skills.
+1.  **Antigravity** (agy 1.6.1, verified). Global MCP config is `~/.gemini/config/mcp_config.json` with the top-level key `mcpServers`; stdio entries take `command`, `args`, `env`. `agy mcp add [flags] <name> <command> [args...]` also exists (flags go before the name). Skills are `SKILL.md` folders (frontmatter `name`, `description`) discovered under `~/.gemini/config/` globally and `.agents/skills/` per workspace (from agy's bundled docs). The folder `~/.gemini/config/skills/` exists on this machine, but loading a `SKILL.md` from it by name was not tried, so the exact `~/.gemini/config/skills/<name>/SKILL.md` layout is **unverified**. No slash command or argument placeholder is documented for skills.
 2.  **OpenCode** (v2.6.4, verified). The installed version uses the **v2** schema, so the earlier v1 assumption was wrong: a server is `mcp.servers.<name> = { "type": "local", "command": ["contextguru"] }` in `~/.config/opencode/opencode.json(c)`. `opencode mcp add <name> --global -- <command>` writes it. Custom commands are `~/.config/opencode/commands/<name>.md`; the body is the prompt and `$ARGUMENTS` is the placeholder. Skills are also read from `~/.claude/skills`.
 3.  **Grok Build** (1.0.112, verified). `grok mcp add <name> -- <command>` (`--scope user` by default) writes `[mcp_servers.<name>]` with `command`, `args`, `env` to `~/.grok/config.toml`. Grok also loads MCP servers from `~/.claude.json` and `.mcp.json`, and skills and commands from `.grok`, `.agents`, `.claude` and `.cursor` folders by default. `grok inspect` on this machine already lists the `contextguru` server (from `~/.claude.json`) and the four `cg-*` skills. A skill with `user-invocable: true` becomes a slash command; `$ARGUMENTS` and an `argument-hint` frontmatter field are supported.
 4.  **Muse Code** (1.5.1, verified; docs at dev.meta.ai/docs/muse-code). MCP is supported. Settings are `~/.config/muse/settings.json` with a numeric `schema_version`. The real file stores servers under **`mcpServers`**, while the official docs show `mcp_servers`, so the file shape is not safe to hand-write. `muse mcp add <name> [-e KEY=VALUE] -- <command> [args]` (default `--user`) writes the entry, and `muse mcp list` and `muse mcp get <name>` read it. `muse mcp add` refuses a name that already exists, so install must check with `muse mcp get` first. Muse does **not** read `~/.claude.json`: on this machine `muse mcp list` shows only `atlassian` and `github`, not `contextguru`. It does load skills from `~/.agents/skills`: `muse skills list` shows the four `cg-*` skills written by the Codex install.
@@ -47,7 +47,7 @@ Spike #45 (2026-12-19) checked these against the tools installed on the author's
 
 After this change, for each new agent `A` in `{antigravity, opencode, grok, muse}`:
 
-*   `contextguru install --agent A` registers the `contextguru` server in `A`'s global config and writes the four command files (or skills) in `A`'s command location, each carrying the managed marker.
+*   `contextguru install --agent A` registers the `contextguru` server in `A`'s global config and, unless Open Question 1 decides the shared skill folders are enough, writes the four command files (or skills) in `A`'s command location, each carrying the managed marker.
 *   `contextguru uninstall --agent A` removes the `contextguru` entry and only the marked command files. Unmarked files and unrelated config keys stay.
 *   Re-running install changes nothing when the result already matches. A config that cannot be parsed stops everything before any write, exactly as today.
 *   `contextguru install --agent <unknown>` prints a usage line listing every supported agent and exits 2.
@@ -71,13 +71,13 @@ Grok Build and Muse Code load skills from `~/.agents/skills`, `~/.claude/skills`
 *   The MCP registration is the missing piece. The commands may already work.
 *   A native install can write the Codex skill layout (`~/.agents/skills/cg-*/SKILL.md`), which is already shared and already marked as managed. Writing a second copy under an agent's own folder would create duplicates.
 
-This must be decided before tickets #46 to #49 are started: see Open Questions.
+This must be decided before tickets #47 to #49 are started: see Open Questions.
 
 ## Per-Agent Summary
 
 | Agent | Config file (global) | Server entry | Commands | Registrar |
 |---|---|---|---|---|
-| antigravity | `~/.gemini/config/mcp_config.json` (verified) | `mcpServers.contextguru = {command, args}` (verified) | Skills: `~/.gemini/config/skills/cg-*/SKILL.md`. No slash or argument placeholder documented. | Json (existing shape) |
+| antigravity | `~/.gemini/config/mcp_config.json` (verified) | `mcpServers.contextguru = {command, args}` (verified) | Skills: `~/.gemini/config/skills/cg-*/SKILL.md` (unverified, see Assumption 1). No slash or argument placeholder documented. | Json (existing shape) |
 | opencode | `~/.config/opencode/opencode.json(c)` (v2.6.4, verified) | `mcp.servers.contextguru = {type: "local", command: ["contextguru"]}` | `~/.config/opencode/commands/cg-*.md`, `$ARGUMENTS` placeholder | `opencode mcp add --global` CLI |
 | grok | `~/.grok/config.toml` (verified) | `[mcp_servers.contextguru]`, `command`, `args` | Skills with `user-invocable: true`; already discovers `~/.claude` and `~/.agents` | `grok mcp add` CLI |
 | muse | `~/.config/muse/settings.json` (verified, key is `mcpServers`) | written by `muse mcp add contextguru -- contextguru` | Skills from `~/.agents/skills` (verified: `cg-*` already listed) | `muse mcp add` CLI |
@@ -117,7 +117,7 @@ Unchanged: C# on `net10.0`, file-scoped namespaces, nullable, `TreatWarningsAsEr
     Path.Combine(baseFolder, ".gemini", "config", "skills"), ".md", "the text after the skill name", "{0}", ManagedMarker, UsesSkillLayout: true),
 ```
 
-(The tool-name format `"{0}"` and the argument wording are placeholders: the install ticket confirms them, see Per-Agent Summary. Whether Antigravity needs its own skill copy at all depends on Open Question 1.)
+(The tool-name format `"{0}"` and the argument wording are placeholders: the install ticket confirms them, see Per-Agent Summary. Antigravity's docs list only `~/.gemini/config/` as its global skill location, so it likely needs its own skill copy (unverified); Open Question 1 covers OpenCode, Grok and Muse Code only.)
 
 ## Testing Strategy
 
@@ -159,7 +159,7 @@ Answered by spike #45 (see Assumptions): Muse Code supports MCP and has `muse mc
 
 Still open, for the user:
 
-1.  **Own command files or reuse?** Grok Build and Muse Code (and OpenCode, for skills) already read `~/.claude/skills`, `~/.agents/skills` and similar folders, and Grok already lists the four `cg-*` skills here. Should the new agents (a) register only the MCP server and rely on the shared skill folders, (b) also write native command files, or (c) write the shared Codex skill layout? Recommendation: **(a) or (c)** for Grok and Muse, to avoid duplicate commands. This changes the scope of #48 and #49.
+1.  **Own command files or reuse?** Grok Build and Muse Code (and OpenCode, for skills) already read `~/.claude/skills`, `~/.agents/skills` and similar folders, and Grok already lists the four `cg-*` skills here. Should the new agents (a) register only the MCP server and rely on the shared skill folders, (b) also write native command files, or (c) write the shared Codex skill layout? Recommendation: **(a) or (c)** for Grok and Muse, to avoid duplicate commands. This changes the scope of #47, #48 and #49 (OpenCode, Grok, Muse Code); Antigravity (#46) is not affected.
 2.  **Registrar approach:** option A (agent CLI) for OpenCode, Grok and Muse Code, option B (existing JSON registrar) for Antigravity, as recommended above. Confirm.
 3.  **Names:** `--agent grok` and `muse`, or `grok-build` and `muse-code`?
 4.  **Hand check:** saving in one new agent and reading in another was not run, because it edits real agent configuration. Run it per agent in the install tickets, in a throwaway home folder where the agent allows one.
@@ -177,4 +177,4 @@ Created with `write-ticket` only after this spec is approved.
 6.  Muse Code: install and uninstall (#49), using `muse mcp add`.
 7.  Docs: README, `AGENTS.md` and design doc supported-agent lists (#50).
 
-Order: 3, 4, 5 and 6 can run in parallel, then 7. Tickets 4 to 6 need a decision on Open Question 1 first, and their text must be updated to match the CLI approach and the finding that Muse and Grok already read the shared skill folders.
+Order: 3, 4, 5 and 6 can run in parallel, then 7. Tickets #47 to #49 need a decision on Open Question 1 first, and their text must be updated to match the CLI approach and the finding that Muse and Grok already read the shared skill folders.
