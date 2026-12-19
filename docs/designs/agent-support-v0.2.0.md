@@ -28,7 +28,7 @@ See the installer section of `docs/designs/contextguru.md`.
 
 *   `AgentTargets.For(agent, baseFolder)` (`src/ContextGuru.Core/Install/AgentTargets.cs`) is a `switch` with one arm per agent. It returns an `AgentTarget` that holds the config path, config format (Json or Toml), command folder, file extension, argument placeholder, tool-name format, managed marker and skill layout flag.
 *   `AgentInstaller` (`src/ContextGuru.Infrastructure/Install/AgentInstaller.cs`) picks a registrar by `ConfigFormat`. `JsonAgentConfigRegistrar` writes `mcpServers.contextguru = { "command": "contextguru", "args": [] }`. `CodexCliConfigRegistrar` runs `codex mcp add` because Codex owns its TOML.
-*   `Installer.Run` (`src/ContextGuru/Install/Installer.cs`) hardcodes `claude|codex|cursor` in both the usage text and the argument pattern.
+*   `Installer.Run` (`src/ContextGuru/Install/Installer.cs`) builds its usage text and its `--agent` check from `AgentTargets.Names` (done in #44, merged). Adding an agent means adding a name there and an arm in `AgentTargets.For`.
 *   All registrars write atomically, keep a backup when changing a file they did not create, and leave unrelated keys alone.
 
 ## Assumptions
@@ -40,7 +40,8 @@ Spike #45 (2026-12-19) checked these against the tools installed on the author's
 3.  **Grok Build** (1.0.112, verified). `grok mcp add <name> -- <command>` (`--scope user` by default) writes `[mcp_servers.<name>]` with `command`, `args`, `env` to `~/.grok/config.toml`. Grok also loads MCP servers from `~/.claude.json` and `.mcp.json`, and skills and commands from `.grok`, `.agents`, `.claude` and `.cursor` folders by default. `grok inspect` on this machine already lists the `contextguru` server (from `~/.claude.json`) and the four `cg-*` skills. A skill with `user-invocable: true` becomes a slash command; `$ARGUMENTS` and an `argument-hint` frontmatter field are supported.
 4.  **Muse Code** (1.5.1, verified; docs at dev.meta.ai/docs/muse-code). MCP is supported. Settings are `~/.config/muse/settings.json` with a numeric `schema_version`. The real file stores servers under **`mcpServers`**, while the official docs show `mcp_servers`, so the file shape is not safe to hand-write. `muse mcp add <name> [-e KEY=VALUE] -- <command> [args]` (default `--user`) writes the entry, and `muse mcp list` and `muse mcp get <name>` read it. `muse mcp add` refuses a name that already exists, so install must check with `muse mcp get` first. Muse does **not** read `~/.claude.json`: on this machine `muse mcp list` shows only `atlassian` and `github`, not `contextguru`. It does load skills from `~/.agents/skills`: `muse skills list` shows the four `cg-*` skills written by the Codex install.
 5.  The installer targets the **global** (user-level) config for each agent, matching the current behavior for the existing three. Project-level config is out of scope.
-6.  All agents start the server in the project folder or support roots, as for Cursor and Codex today. If an agent does not, the `projectPath` argument and working folder cover it.
+6.  **Not verified by spike #45:** that each new agent starts the server in the project folder or supports MCP roots, as Cursor and Codex do today. If an agent does not, the `projectPath` argument and working folder cover it. Each install ticket (#46 to #49) checks this for its agent.
+7.  **Not verified by spike #45:** how to point each agent CLI at a throwaway config folder for tests. Docs show `CODEX_HOME` for Codex (already used), `$GROK_HOME` for Grok and `$XDG_CONFIG_HOME` for Muse Code; nothing was found for OpenCode. CLI-backed tests must not run until a redirect is confirmed for that CLI.
 
 ## New Behavior
 
@@ -53,15 +54,15 @@ After this change, for each new agent `A` in `{antigravity, opencode, grok, muse
 
 ### Design change: registrar flexibility (needs approval)
 
-The JSON registrar hardcodes the `mcpServers` key and the `{command, args}` entry shape. That fits Cursor, Claude Code and Antigravity (verified). It does **not** fit OpenCode v2 (`mcp.servers` key path, `type: "local"`, `command` as an array), and Muse Code needs `schema_version: 1` plus `mcp_servers.<name>` with a `transport` field.
+The JSON registrar hardcodes the `mcpServers` key and the `{command, args}` entry shape. That fits Cursor, Claude Code and Antigravity (verified). It does **not** fit OpenCode v2 (`mcp.servers` key path, `type: "local"`, `command` as an array), and Muse Code's settings file carries a `schema_version` and its own server shape.
 
-The spike found that OpenCode, Grok Build and Antigravity all ship an `mcp add` command, like Codex. That gives three options:
+The spike found that OpenCode, Grok Build, Muse Code and Antigravity all ship an `mcp add` command, like Codex. That gives three options:
 
-*   **A. Use each agent's own CLI to add and remove the server (recommended for OpenCode and Grok).** Follow `CodexCliConfigRegistrar`: find the CLI on the PATH by hand, run `mcp add` and `mcp remove`, back up and drop the backup if unchanged. No config-shape knowledge, no TOML parsing, and it survives schema changes. Cost: needs the CLI installed, and each CLI's remove command and exit codes must be checked (Grok `remove` exits 1 when the name is missing).
-*   **B. Parameterize the JSON registrar.** One registrar, one set of safety behavior (strict UTF-8, duplicate keys rejected, atomic write, backup, concurrent-edit check). Fits Antigravity and Muse Code with small settings (key path, entry builder, required `schema_version`). Cost: the registrar's tests grow, and a mistake in shared code touches all JSON agents.
+*   **A. Use each agent's own CLI to add and remove the server (recommended for OpenCode, Grok and Muse Code).** Follow `CodexCliConfigRegistrar`: find the CLI on the PATH by hand, run `mcp add` and `mcp remove`, back up and drop the backup if unchanged. No config-shape knowledge, no TOML parsing, and it survives schema changes. Cost: needs the CLI installed, and each CLI's remove command and exit codes must be checked (Grok `remove` exits 1 when the name is missing).
+*   **B. Use the existing JSON registrar, unchanged.** One registrar, one set of safety behavior (strict UTF-8, duplicate keys rejected, atomic write, backup, concurrent-edit check). It works only where the file shape already matches, which is Antigravity. Parameterizing it for OpenCode or Muse Code is possible but rejected: more shared code to get wrong, for shapes the CLIs already own.
 *   **C. Hand-write a TOML editor or add a TOML package for Grok.** Only needed if no CLI exists. Rejected: the Grok CLI exists.
 
-Recommendation: **A** for OpenCode, Grok and Muse Code (their config shapes are the most likely to change, and Muse's real file already differs from its docs; each CLI owns its file); **B** for Antigravity only, which has the same `mcpServers` shape as Cursor, so the existing JSON registrar needs no change. This removes the registrar redesign from the OpenCode ticket and shares one CLI-registrar pattern across three agents (see `CodexCliConfigRegistrar`).
+Recommendation: **A** for OpenCode, Grok and Muse Code (their config shapes are the most likely to change, and Muse's real file already differs from its docs; each CLI owns its file); **B** for Antigravity only. Antigravity has the same `mcpServers` shape as Cursor, so the existing JSON registrar needs no change, and using its CLI instead would add a runtime dependency for no gain. This removes the registrar redesign from the OpenCode ticket and shares one CLI-registrar pattern across three agents (see `CodexCliConfigRegistrar`).
 
 ### Design question: do the new agents need their own command files?
 
@@ -81,7 +82,7 @@ This must be decided before tickets #46 to #49 are started: see Open Questions.
 | grok | `~/.grok/config.toml` (verified) | `[mcp_servers.contextguru]`, `command`, `args` | Skills with `user-invocable: true`; already discovers `~/.claude` and `~/.agents` | `grok mcp add` CLI |
 | muse | `~/.config/muse/settings.json` (verified, key is `mcpServers`) | written by `muse mcp add contextguru -- contextguru` | Skills from `~/.agents/skills` (verified: `cg-*` already listed) | `muse mcp add` CLI |
 
-Command naming follows the existing rule: Claude and Cursor use `/name`, Codex uses `$name`. Each new agent's tool-name format and argument placeholder (`ArgsPlaceholder`, `ToolName`) are confirmed in the spike, because agents without an argument placeholder need the command body to say exactly what to pass.
+Command naming follows the existing rule: Claude and Cursor use `/name`, Codex uses `$name`. The argument placeholder (`ArgsPlaceholder`) is `$ARGUMENTS` for OpenCode and Grok (verified in their docs). For Antigravity and Muse Code none is documented, so the command body must say exactly what to pass, as for Codex and Cursor. The MCP tool-name format (`ToolName`, for example `mcp__contextguru__{0}` for Claude) was **not** recorded for any new agent; each install ticket confirms it by listing the agent's tools after registering the server.
 
 ## Commands
 
@@ -101,8 +102,7 @@ No new projects. Changes land in existing files:
 
 ```
 src/ContextGuru.Core/Install/AgentTargets.cs        new switch arms, agent name list
-src/ContextGuru.Infrastructure/Install/             registrar changes (JSON parameterization, Grok strategy)
-src/ContextGuru/Install/Installer.cs                usage and argument pattern from one agent list
+src/ContextGuru.Infrastructure/Install/             new CLI registrars (OpenCode, Grok, Muse), reusing the CodexCliConfigRegistrar pattern
 tests/ContextGuru.Tests/InstallerTests.cs           per-agent install and uninstall tests
 tests/ContextGuru.Tests/TemplateTests.cs            per-agent command rendering
 README.md, AGENTS.md, docs/designs/contextguru.md   supported-agent lists
@@ -114,17 +114,17 @@ Unchanged: C# on `net10.0`, file-scoped namespaces, nullable, `TreatWarningsAsEr
 
 ```csharp
 "antigravity" => new(agent, Path.Combine(baseFolder, ".gemini", "config", "mcp_config.json"), ConfigFormat.Json,
-    Path.Combine(baseFolder, ".gemini", "antigravity", "global_workflows"), ".md", "the text after the command name", "contextguru-{0}", ManagedMarker),
+    Path.Combine(baseFolder, ".gemini", "config", "skills"), ".md", "the text after the skill name", "{0}", ManagedMarker, UsesSkillLayout: true),
 ```
 
-(The command folder above is a placeholder until the spike confirms it.)
+(The tool-name format `"{0}"` and the argument wording are placeholders: the install ticket confirms them, see Per-Agent Summary. Whether Antigravity needs its own skill copy at all depends on Open Question 1.)
 
 ## Testing Strategy
 
 *   xUnit v2 in `tests/ContextGuru.Tests`. Every new agent gets the same cases the existing three have: install writes config and commands, install is idempotent, unrelated keys survive, uninstall removes only marked files and the one entry, unparseable config changes nothing and exits 1.
 *   Tests use a temporary base folder and never touch a real agent configuration.
 *   A test that cannot set up must fail, not return.
-*   Tests that need a real agent CLI (Grok, if option A) carry a category trait like `CodexCli`, set the agent's home folder variable, and are not run against real configs.
+*   Tests that need a real agent CLI (OpenCode, Grok and Muse Code, under option A) carry a category trait like `CodexCli` and set the agent's home folder variable so the real config is never touched. A CLI whose redirect variable is not confirmed (Assumption 7) gets no such test until it is.
 *   Each change is checked by disabling the feature and confirming the new test fails.
 *   Build, tests and format check must pass. Warnings are errors.
 
@@ -138,12 +138,12 @@ Inherited from `AGENTS.md`. Deltas only:
 
 ## Success Criteria
 
-1.  `contextguru install --agent antigravity|opencode|grok` writes a valid config entry and four command files; `uninstall` removes exactly those and nothing else.
+1.  `contextguru install --agent antigravity|opencode|grok|muse` registers the `contextguru` MCP server, and writes command files only where Open Question 1 decides they are needed; `uninstall` removes exactly what install added and nothing else.
 2.  For each of those agents, a handoff saved in it is returned by `get_context` from Claude Code, Codex or Cursor, and the reverse. Checked by hand on Windows once per agent, with the result recorded in `private/`.
-3.  Muse Code: the spike ticket records whether MCP is supported and the config format, with evidence from the real CLI. The install ticket exists only if the answer is yes (or, if skills-only works, if a user-approved scope is written).
+3.  Muse Code is registered through `muse mcp add`, and the four `cg-*` commands are available in it (they already are through `~/.agents/skills`).
 4.  `install --agent cursor|claude|codex` output and files are byte-identical to before this change (existing tests unchanged and passing).
 5.  An unknown `--agent` value prints usage listing all supported agents and exits 2.
-6.  All tests pass, format check is clean, and the agent list exists in one place in code.
+6.  All tests pass and the format check is clean. The agent list already exists in one place in code (`AgentTargets.Names`, #44).
 
 ## Out of Scope (Deferred)
 
@@ -169,12 +169,12 @@ Still open, for the user:
 
 Created with `write-ticket` only after this spec is approved.
 
-1.  Refactor: one agent list drives `Installer` usage, argument pattern and `AgentTargets` (no behavior change).
-2.  Spike: confirm config and command formats on real CLIs for all four agents, and answer the Muse Code MCP question.
-3.  Antigravity: install and uninstall.
-4.  OpenCode: install and uninstall (includes the registrar change).
-5.  Grok Build: install and uninstall (TOML strategy from the spike).
-6.  Muse Code: install and uninstall (written after the spike, only if feasible).
-7.  Docs: README, `AGENTS.md` and design doc supported-agent lists.
+1.  Refactor: one agent list drives `Installer` usage, argument pattern and `AgentTargets` (done, #44).
+2.  Spike: confirm config and command formats on real CLIs for all four agents (done, #45; this document records the result).
+3.  Antigravity: install and uninstall (#46), using the existing JSON registrar.
+4.  OpenCode: install and uninstall (#47), using `opencode mcp add --global`.
+5.  Grok Build: install and uninstall (#48), using `grok mcp add`.
+6.  Muse Code: install and uninstall (#49), using `muse mcp add`.
+7.  Docs: README, `AGENTS.md` and design doc supported-agent lists (#50).
 
-Order: 1 and 2 first, then 3, 4 and 5 in parallel, then 6, then 7.
+Order: 3, 4, 5 and 6 can run in parallel, then 7. Tickets 4 to 6 need a decision on Open Question 1 first, and their text must be updated to match the CLI approach and the finding that Muse and Grok already read the shared skill folders.
