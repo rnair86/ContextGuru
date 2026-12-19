@@ -5,7 +5,7 @@ using ContextGuru.Core.Install;
 namespace ContextGuru.Infrastructure.Install;
 
 /// <summary>How to find and run one agent CLI: its command name, product name, Windows file names and home-folder variable.</summary>
-internal sealed record AgentCliSpec(string Command, string DisplayName, string[] WindowsFileNames, string HomeVariable);
+internal sealed record AgentCliSpec(string Command, string DisplayName, IReadOnlyList<string> WindowsFileNames, string HomeVariable);
 
 /// <summary>Process helpers shared by the registrars that drive an agent's own CLI.</summary>
 internal static class AgentCli
@@ -13,7 +13,7 @@ internal static class AgentCli
     /// <summary>Finds the CLI by hand in the fully qualified PATH entries, so one in the current folder is never run.</summary>
     internal static string Find(AgentCliSpec spec, string? searchPath)
     {
-        string[] names = OperatingSystem.IsWindows() ? spec.WindowsFileNames : [spec.Command];
+        IReadOnlyList<string> names = OperatingSystem.IsWindows() ? spec.WindowsFileNames : [spec.Command];
         var folders = (searchPath ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         foreach (var folder in folders.Where(Path.IsPathFullyQualified))
         {
@@ -58,11 +58,12 @@ internal static class AgentCli
         if (code != 0)
         {
             // The CLI normally explains itself on stderr. Without it, name the call and the exit code.
-            throw new InstallerException(stderr.Trim() is { Length: > 0 } message ? message : $"{spec.Command} {string.Join(' ', args.Take(2))} failed with exit code {code}.");
+            throw new InstallerException(stderr.Trim() is { Length: > 0 } message ? message : $"{string.Join(' ', args.Take(2).Prepend(spec.Command))} failed with exit code {code}.");
         }
     }
 
     // Both streams are captured, so nothing from the CLI reaches our stdout.
+    // Arguments must be literals we control: a .cmd shim runs through cmd.exe, which does not escape its metacharacters.
     internal static (int Code, string Stdout, string Stderr) Run(AgentCliSpec spec, string cliPath, string home, params string[] args)
     {
         var info = new ProcessStartInfo(cliPath)

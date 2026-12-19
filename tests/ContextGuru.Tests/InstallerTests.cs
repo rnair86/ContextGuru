@@ -1257,9 +1257,11 @@ public class InstallerTests
     [Theory]
     [InlineData("install")]
     [InlineData("uninstall")]
-    public void Installer_NoRegistrarForAgent_Throws_NamingTheAgent_WritesNothing(string verb)
+    public void Installer_NoRegistrarForAgent_Throws_NamingTheAgent_ChangesNothing(string verb)
     {
         using var dir = new TempDir();
+        new AgentInstaller(dir.Path).Install("cursor");
+        var before = Files(dir).Order().ToArray();
         var installer = new AgentInstaller(dir.Path, [new CodexCliConfigRegistrar()]);
 
         Action act = verb == "install" ? () => installer.Install("cursor") : () => installer.Uninstall("cursor");
@@ -1267,7 +1269,7 @@ public class InstallerTests
         var ex = Assert.Throws<InstallerException>(act);
 
         Assert.Equal("No config registrar configured for cursor.", ex.Message);
-        Assert.Empty(Files(dir));
+        Assert.Equal(before, Files(dir).Order().ToArray());
     }
 
     [Fact]
@@ -1278,8 +1280,7 @@ public class InstallerTests
 
         foreach (var agent in AgentTargets.Names)
         {
-            // A missing registrar would throw here before anything else could.
-            Assert.DoesNotContain("No config registrar", Record.Exception(() => installer.Uninstall(agent))?.Message ?? "");
+            Assert.Null(Record.Exception(() => installer.Uninstall(agent)));
         }
     }
 
