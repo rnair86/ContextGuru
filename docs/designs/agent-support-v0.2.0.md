@@ -3,6 +3,7 @@
 *   **Author:** rnair86
 *   **Status:** proposed
 *   **Date:** 2026-12-19
+*   **Version:** 0.2.0
 *   **Issue:** #43
 *   **Original spec:** `docs/designs/contextguru.md` (Status: Implemented)
 
