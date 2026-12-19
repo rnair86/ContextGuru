@@ -42,7 +42,12 @@ public static class TemplateRenderer
 
         if (target.UsesSkillLayout)
         {
-            return $"---\nname: {command.InstalledName}\ndescription: Run ContextGuru {command.Name}.\n---\n" + rendered.ReplaceLineEndings("\n");
+            var frontMatter = target.Agent == "grok"
+                ? $"---\nname: {command.InstalledName}\ndescription: Run ContextGuru {command.Name}.\nuser-invocable: true\n"
+                    + (command.ArgumentHint is { } hint ? $"argument-hint: \"{hint}\"\n" : "")
+                    + "---\n"
+                : $"---\nname: {command.InstalledName}\ndescription: Run ContextGuru {command.Name}.\n---\n";
+            return frontMatter + rendered.ReplaceLineEndings("\n");
         }
 
         return rendered;
