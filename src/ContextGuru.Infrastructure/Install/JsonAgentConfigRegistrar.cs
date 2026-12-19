@@ -11,13 +11,13 @@ public sealed class JsonAgentConfigRegistrar : IAgentConfigRegistrar
     const string ServerName = "contextguru";
 
     // Invalid bytes must fail the parse: the default decoder would turn them into U+FFFD and the rewrite would keep that.
-    static readonly UTF8Encoding StrictUtf8 = new(false, throwOnInvalidBytes: true);
+    internal static readonly UTF8Encoding StrictUtf8 = new(false, throwOnInvalidBytes: true);
 
     // Duplicate keys anywhere in the file are a parse failure: JsonNode would otherwise keep or lose one silently.
     internal static readonly JsonDocumentOptions ParseOptions = new() { AllowDuplicateProperties = false };
 
     // Relaxed escaping keeps characters such as < > & ' and non-ASCII text as the user wrote them.
-    static readonly JsonSerializerOptions JsonOptions = new()
+    internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,

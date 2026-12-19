@@ -4,7 +4,7 @@ namespace ContextGuru.Infrastructure.Install;
 
 public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRegistrar>? registrars = null)
 {
-    private readonly Dictionary<string, IAgentConfigRegistrar> _registrars = ByAgent(registrars ?? [new JsonAgentConfigRegistrar(), new CodexCliConfigRegistrar()]);
+    private readonly Dictionary<string, IAgentConfigRegistrar> _registrars = ByAgent(registrars ?? [new JsonAgentConfigRegistrar(), new CodexCliConfigRegistrar(), new OpenCodeConfigRegistrar()]);
 
     /// <summary>Writes the marked command files and adds or replaces only the "contextguru" server entry.</summary>
     public void Install(string agent)
