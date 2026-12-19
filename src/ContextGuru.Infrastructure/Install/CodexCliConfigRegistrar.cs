@@ -14,7 +14,7 @@ public sealed class CodexCliConfigRegistrar : IAgentConfigRegistrar
     // Test hook: the value searched for codex instead of the PATH environment variable.
     internal string? CodexSearchPath { get; init; }
 
-    public ConfigFormat Format => ConfigFormat.Toml;
+    public IReadOnlyCollection<string> Agents => ["codex"];
 
     // Codex owns its TOML: ask the codex CLI to add the entry. An entry that is already right is left alone, extra keys included.
     public void Register(AgentTarget target)

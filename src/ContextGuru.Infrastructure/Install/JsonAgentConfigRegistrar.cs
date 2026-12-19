@@ -26,7 +26,7 @@ public sealed class JsonAgentConfigRegistrar : IAgentConfigRegistrar
     // Test hook, called once the config's temp file is written, just before the re-check and the replace. Lets a test change the file at that moment.
     internal Action<string>? BeforeConfigWrite { get; init; }
 
-    public ConfigFormat Format => ConfigFormat.Json;
+    public IReadOnlyCollection<string> Agents => ["claude", "cursor"];
 
     public void Register(AgentTarget target)
     {

@@ -4,16 +4,14 @@ namespace ContextGuru.Infrastructure.Install;
 
 public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRegistrar>? registrars = null)
 {
-    private readonly Dictionary<ConfigFormat, IAgentConfigRegistrar> _registrars =
-        (registrars ?? [new JsonAgentConfigRegistrar(), new CodexCliConfigRegistrar()])
-            .ToDictionary(r => r.Format);
+    private readonly Dictionary<string, IAgentConfigRegistrar> _registrars = ByAgent(registrars ?? [new JsonAgentConfigRegistrar(), new CodexCliConfigRegistrar()]);
 
     /// <summary>Writes the marked command files and adds or replaces only the "contextguru" server entry.</summary>
     public void Install(string agent)
     {
         var target = AgentTargets.For(agent, baseFolder);
         // The config comes first: a bad configuration must stop everything before the command files are written.
-        RegistrarFor(target).Register(target);
+        RegistrarFor(agent).Register(target);
 
         foreach (var name in AgentTargets.CommandNames)
         {
@@ -33,7 +31,7 @@ public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRe
     public void Uninstall(string agent)
     {
         var target = AgentTargets.For(agent, baseFolder);
-        RegistrarFor(target).Unregister(target);
+        RegistrarFor(agent).Unregister(target);
 
         foreach (var name in AgentTargets.CommandNames)
         {
@@ -45,8 +43,24 @@ public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRe
         }
     }
 
-    private IAgentConfigRegistrar RegistrarFor(AgentTarget target) =>
-        _registrars.TryGetValue(target.ConfigFormat, out var registrar)
+    private static Dictionary<string, IAgentConfigRegistrar> ByAgent(IEnumerable<IAgentConfigRegistrar> registrars)
+    {
+        var byAgent = new Dictionary<string, IAgentConfigRegistrar>();
+        foreach (var registrar in registrars)
+        {
+            foreach (var agent in registrar.Agents)
+            {
+                if (!byAgent.TryAdd(agent, registrar))
+                {
+                    throw new InvalidOperationException($"More than one config registrar claims agent {agent}.");
+                }
+            }
+        }
+        return byAgent;
+    }
+
+    private IAgentConfigRegistrar RegistrarFor(string agent) =>
+        _registrars.TryGetValue(agent, out var registrar)
             ? registrar
-            : throw new InstallerException($"No config registrar configured for {target.ConfigFormat}.");
+            : throw new InstallerException($"No config registrar configured for {agent}.");
 }
