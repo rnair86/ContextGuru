@@ -1,5 +1,3 @@
-using System.ComponentModel;
-using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ContextGuru.Core.Install;
@@ -10,6 +8,8 @@ namespace ContextGuru.Infrastructure.Install;
 public sealed class CodexCliConfigRegistrar : IAgentConfigRegistrar
 {
     const string ServerName = "contextguru";
+
+    static readonly AgentCliSpec Cli = new("codex", "Codex CLI", ["codex.exe", "codex.cmd"], "CODEX_HOME");
 
     // Test hook: the value searched for codex instead of the PATH environment variable.
     internal string? CodexSearchPath { get; init; }
@@ -24,7 +24,7 @@ public sealed class CodexCliConfigRegistrar : IAgentConfigRegistrar
         Directory.CreateDirectory(home);
         if (!IsRegistered(codexPath, home))
         {
-            RunWithBackup(target.ConfigPath, () => RunChecked(codexPath, home, "mcp", "add", ServerName, "--", ServerName));
+            AgentCli.RunWithBackup(target.ConfigPath, () => AgentCli.RunChecked(Cli, codexPath, home, "mcp", "add", ServerName, "--", ServerName));
         }
     }
 
@@ -35,36 +35,16 @@ public sealed class CodexCliConfigRegistrar : IAgentConfigRegistrar
         {
             var codexPath = FindCodex();
             var home = Path.GetDirectoryName(target.ConfigPath)!;
-            RunWithBackup(target.ConfigPath, () => RunChecked(codexPath, home, "mcp", "remove", ServerName));
+            AgentCli.RunWithBackup(target.ConfigPath, () => AgentCli.RunChecked(Cli, codexPath, home, "mcp", "remove", ServerName));
         }
     }
 
-    string FindCodex() => Find(CodexSearchPath ?? Environment.GetEnvironmentVariable("PATH"));
-
-    /// <summary>Finds codex by hand in the fully qualified PATH entries, so a codex in the current folder is never run.</summary>
-    internal static string Find(string? searchPath)
-    {
-        // npm installs a .cmd, the standalone installer an .exe.
-        string[] names = OperatingSystem.IsWindows() ? ["codex.exe", "codex.cmd"] : ["codex"];
-        var folders = (searchPath ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        foreach (var folder in folders.Where(Path.IsPathFullyQualified))
-        {
-            foreach (var name in names)
-            {
-                var path = Path.Combine(folder, name);
-                if (File.Exists(path))
-                {
-                    return path;
-                }
-            }
-        }
-        throw new InstallerException("Could not find codex on the PATH. Install the Codex CLI and try again.");
-    }
+    string FindCodex() => AgentCli.Find(Cli, CodexSearchPath ?? Environment.GetEnvironmentVariable("PATH"));
 
     /// <summary>True when the server is already registered as a stdio server that runs "contextguru" with no arguments.</summary>
     static bool IsRegistered(string codexPath, string home)
     {
-        var (code, stdout, _) = Run(codexPath, home, "mcp", "get", ServerName, "--json");
+        var (code, stdout, _) = AgentCli.Run(Cli, codexPath, home, "mcp", "get", ServerName, "--json");
         if (code != 0)
         {
             return false;
@@ -99,74 +79,4 @@ public sealed class CodexCliConfigRegistrar : IAgentConfigRegistrar
     static string? AsString(JsonNode? node) => node is JsonValue value && value.TryGetValue(out string? text) ? text : null;
 
     static InstallerException Unreadable() => new("Could not read the output of `codex mcp get`.");
-
-    // Codex rewrites the config itself. Take a backup first and drop it if the config equals it afterwards (a no-op or a failed run).
-    static void RunWithBackup(string configPath, Action run)
-    {
-        var backup = Path.Exists(configPath) ? AtomicFileWriter.FreeBackupName(configPath) : null;
-        if (backup is not null)
-        {
-            File.Copy(configPath, backup);
-        }
-        try
-        {
-            run();
-        }
-        finally
-        {
-            if (backup is not null && AtomicFileWriter.ReadBytes(configPath) is { } after && after.AsSpan().SequenceEqual(File.ReadAllBytes(backup)))
-            {
-                // File.Copy keeps a read-only attribute, which would make the delete fail.
-                File.SetAttributes(backup, FileAttributes.Normal);
-                File.Delete(backup);
-            }
-        }
-    }
-
-    static void RunChecked(string codexPath, string home, params string[] args)
-    {
-        var (code, _, stderr) = Run(codexPath, home, args);
-        if (code != 0)
-        {
-            // codex normally explains itself on stderr. Without it, name the call and the exit code.
-            throw new InstallerException(stderr.Trim() is { Length: > 0 } message ? message : $"codex {args[0]} {args[1]} failed with exit code {code}.");
-        }
-    }
-
-    // Both streams are captured, so nothing from codex reaches our stdout.
-    static (int Code, string Stdout, string Stderr) Run(string codexPath, string home, params string[] args)
-    {
-        var info = new ProcessStartInfo(codexPath)
-        {
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-            WorkingDirectory = home,
-        };
-        foreach (var arg in args)
-        {
-            info.ArgumentList.Add(arg);
-        }
-        info.Environment["CODEX_HOME"] = home;
-
-        Process process;
-        try
-        {
-            process = Process.Start(info)!;
-        }
-        catch (Win32Exception e)
-        {
-            throw new InstallerException($"Could not start {codexPath}: {e.Message}");
-        }
-        using (process)
-        {
-            process.StandardInput.Close();
-            var stdout = process.StandardOutput.ReadToEndAsync();
-            var stderr = process.StandardError.ReadToEndAsync();
-            process.WaitForExit();
-            return (process.ExitCode, stdout.GetAwaiter().GetResult(), stderr.GetAwaiter().GetResult());
-        }
-    }
 }

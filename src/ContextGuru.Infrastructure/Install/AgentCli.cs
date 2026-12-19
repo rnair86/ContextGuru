@@ -1,0 +1,101 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using ContextGuru.Core.Install;
+
+namespace ContextGuru.Infrastructure.Install;
+
+/// <summary>How to find and run one agent CLI: its command name, product name, Windows file names and home-folder variable.</summary>
+internal sealed record AgentCliSpec(string Command, string DisplayName, string[] WindowsFileNames, string HomeVariable);
+
+/// <summary>Process helpers shared by the registrars that drive an agent's own CLI.</summary>
+internal static class AgentCli
+{
+    /// <summary>Finds the CLI by hand in the fully qualified PATH entries, so one in the current folder is never run.</summary>
+    internal static string Find(AgentCliSpec spec, string? searchPath)
+    {
+        string[] names = OperatingSystem.IsWindows() ? spec.WindowsFileNames : [spec.Command];
+        var folders = (searchPath ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var folder in folders.Where(Path.IsPathFullyQualified))
+        {
+            foreach (var name in names)
+            {
+                var path = Path.Combine(folder, name);
+                if (File.Exists(path))
+                {
+                    return path;
+                }
+            }
+        }
+        throw new InstallerException($"Could not find {spec.Command} on the PATH. Install the {spec.DisplayName} and try again.");
+    }
+
+    // The CLI rewrites the config itself. Take a backup first and drop it if the config equals it afterwards (a no-op or a failed run).
+    internal static void RunWithBackup(string configPath, Action run)
+    {
+        var backup = Path.Exists(configPath) ? AtomicFileWriter.FreeBackupName(configPath) : null;
+        if (backup is not null)
+        {
+            File.Copy(configPath, backup);
+        }
+        try
+        {
+            run();
+        }
+        finally
+        {
+            if (backup is not null && AtomicFileWriter.ReadBytes(configPath) is { } after && after.AsSpan().SequenceEqual(File.ReadAllBytes(backup)))
+            {
+                // File.Copy keeps a read-only attribute, which would make the delete fail.
+                File.SetAttributes(backup, FileAttributes.Normal);
+                File.Delete(backup);
+            }
+        }
+    }
+
+    internal static void RunChecked(AgentCliSpec spec, string cliPath, string home, params string[] args)
+    {
+        var (code, _, stderr) = Run(spec, cliPath, home, args);
+        if (code != 0)
+        {
+            // The CLI normally explains itself on stderr. Without it, name the call and the exit code.
+            throw new InstallerException(stderr.Trim() is { Length: > 0 } message ? message : $"{spec.Command} {args[0]} {args[1]} failed with exit code {code}.");
+        }
+    }
+
+    // Both streams are captured, so nothing from the CLI reaches our stdout.
+    internal static (int Code, string Stdout, string Stderr) Run(AgentCliSpec spec, string cliPath, string home, params string[] args)
+    {
+        var info = new ProcessStartInfo(cliPath)
+        {
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+            WorkingDirectory = home,
+        };
+        foreach (var arg in args)
+        {
+            info.ArgumentList.Add(arg);
+        }
+        info.Environment[spec.HomeVariable] = home;
+
+        Process process;
+        try
+        {
+            process = Process.Start(info)!;
+        }
+        catch (Win32Exception e)
+        {
+            throw new InstallerException($"Could not start {cliPath}: {e.Message}");
+        }
+        using (process)
+        {
+            process.StandardInput.Close();
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            var stderr = process.StandardError.ReadToEndAsync();
+            process.WaitForExit();
+            return (process.ExitCode, stdout.GetAwaiter().GetResult(), stderr.GetAwaiter().GetResult());
+        }
+    }
+}
