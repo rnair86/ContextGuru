@@ -1,0 +1,23 @@
+Build started 12/19/2026 6:17:50 PM.
+Test run for D:\Projects\ContextGuru\.worktrees\47-opencode-install\tests\ContextGuru.Tests\bin\Release\net10.0\ContextGuru.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.4+50e68bbb8b (64-bit .NET 10.0.16)
+[xUnit.net 00:00:00.15]   Discovering: ContextGuru.Tests
+[xUnit.net 00:00:00.31]   Discovered:  ContextGuru.Tests
+[xUnit.net 00:00:00.35]   Starting:    ContextGuru.Tests
+  Passed ContextGuru.Tests.OpenCodeInstallerTests.Install_OpenCode_AddsEntry_AndWritesMarkedCommands [448 ms]
+  Passed ContextGuru.Tests.OpenCodeInstallerTests.Install_OpenCode_DifferentEntry_IsReplaced_AndOldConfigBackedUp [346 ms]
+[xUnit.net 00:00:01.89]   Finished:    ContextGuru.Tests
+  Passed ContextGuru.Tests.OpenCodeInstallerTests.Install_OpenCode_Twice_ChangesNothing [344 ms]
+  Passed ContextGuru.Tests.OpenCodeInstallerTests.Install_OpenCode_ExistingConfig_KeepsOtherKeysAndServers_AcrossUninstall [339 ms]
+
+Test Run Successful.
+Total tests: 4
+     Passed: 4
+ Total time: 2.7424 Seconds
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:03.83
