@@ -1,0 +1,353 @@
+  Determining projects to restore...
+  Restored D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\ContextGuru.Core.csproj (in 201 ms).
+D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru\ContextGuru.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg [D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\ContextGuru.Tests.csproj]
+D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\ContextGuru.Tests.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg
+D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\ContextGuru.Tests.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-mr7c-36pq-2g89
+D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru\ContextGuru.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-mr7c-36pq-2g89 [D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\ContextGuru.Tests.csproj]
+  Restored D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Infrastructure\ContextGuru.Infrastructure.csproj (in 1.14 sec).
+  Restored D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru\ContextGuru.csproj (in 1.4 sec).
+  Restored D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\ContextGuru.Tests.csproj (in 1.42 sec).
+D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\ContextGuru.Tests.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg
+D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\ContextGuru.Tests.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-mr7c-36pq-2g89
+D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru\ContextGuru.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg
+D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru\ContextGuru.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-mr7c-36pq-2g89
+  ContextGuru.Core -> D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\bin\Release\net10.0\ContextGuru.Core.dll
+  ContextGuru.Infrastructure -> D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Infrastructure\bin\Release\net10.0\ContextGuru.Infrastructure.dll
+  ContextGuru -> D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru\bin\Release\net10.0\ContextGuru.dll
+  ContextGuru.Tests -> D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\bin\Release\net10.0\ContextGuru.Tests.dll
+Test run for D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\bin\Release\net10.0\ContextGuru.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.2 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+  Failed ContextGuru.Tests.TemplateTests.TargetUsesSpikeLocationsUnderBaseFolder(agent: "antigravity", configPath: ".gemini/config/mcp_config.json", format: Json, commandFolder: ".gemini/config/skills", extension: ".md", args: "the text after the skill name", usesSkillLayout: True) [2 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.TemplateTests.TargetUsesSpikeLocationsUnderBaseFolder(String agent, String configPath, ConfigFormat format, String commandFolder, String extension, String args, Boolean usesSkillLayout) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\TemplateTests.cs:line 31
+   at InvokeStub_TemplateTests.TargetUsesSpikeLocationsUnderBaseFolder(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithManyArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.TemplateTests.EmbeddedTemplatesRenderAllCommandsForTarget(agent: "antigravity", toolPrefix: "`", toolSuffix: "` on the `contextguru` MCP server", args: "the text after the skill name", usesSkillLayout: True) [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.TemplateTests.EmbeddedTemplatesRenderAllCommandsForTarget(String agent, String toolPrefix, String toolSuffix, String args, Boolean usesSkillLayout) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\TemplateTests.cs:line 60
+   at InvokeStub_TemplateTests.EmbeddedTemplatesRenderAllCommandsForTarget(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithManyArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Install_StaleEntry_IsReplaced_AndOldConfigBackedUp(agent: "antigravity") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_StaleEntry_IsReplaced_AndOldConfigBackedUp(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 365
+   at InvokeStub_InstallerTests.Install_StaleEntry_IsReplaced_AndOldConfigBackedUp(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Install_UnparseableConfig_ChangesNothing_AndReportsWhy(agent: "antigravity", config: "{ not json") [2 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_UnparseableConfig_ChangesNothing_AndReportsWhy(String agent, String config) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 446
+   at InvokeStub_InstallerTests.Install_UnparseableConfig_ChangesNothing_AndReportsWhy(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Install_UnparseableConfig_ChangesNothing_AndReportsWhy(agent: "antigravity", config: "{\"mcpServers\": {\"x\": {}, \"x\": {}}}") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_UnparseableConfig_ChangesNothing_AndReportsWhy(String agent, String config) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 446
+   at InvokeStub_InstallerTests.Install_UnparseableConfig_ChangesNothing_AndReportsWhy(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Install_UnparseableConfig_ChangesNothing_AndReportsWhy(agent: "antigravity", config: "{\"a\": 1, \"a\": 2}") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_UnparseableConfig_ChangesNothing_AndReportsWhy(String agent, String config) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 446
+   at InvokeStub_InstallerTests.Install_UnparseableConfig_ChangesNothing_AndReportsWhy(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Install_UnparseableConfig_ChangesNothing_AndReportsWhy(agent: "antigravity", config: "{\"mcpServers\": {\"x\": {\"command\": \"a\", \"co"···) [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_UnparseableConfig_ChangesNothing_AndReportsWhy(String agent, String config) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 446
+   at InvokeStub_InstallerTests.Install_UnparseableConfig_ChangesNothing_AndReportsWhy(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Install_UnparseableConfig_ChangesNothing_AndReportsWhy(agent: "antigravity", config: "{\"mcpServers\": []}") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_UnparseableConfig_ChangesNothing_AndReportsWhy(String agent, String config) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 446
+   at InvokeStub_InstallerTests.Install_UnparseableConfig_ChangesNothing_AndReportsWhy(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Install_UnparseableConfig_ChangesNothing_AndReportsWhy(agent: "antigravity", config: "") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_UnparseableConfig_ChangesNothing_AndReportsWhy(String agent, String config) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 446
+   at InvokeStub_InstallerTests.Install_UnparseableConfig_ChangesNothing_AndReportsWhy(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Install_UnparseableConfig_ChangesNothing_AndReportsWhy(agent: "antigravity", config: "{\"mcpServers\": {\"contextguru\": {\"command\": \"···) [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_UnparseableConfig_ChangesNothing_AndReportsWhy(String agent, String config) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 446
+   at InvokeStub_InstallerTests.Install_UnparseableConfig_ChangesNothing_AndReportsWhy(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Install_ConfigWithUtf8Bom_IsInstalled(agent: "antigravity") [2 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_ConfigWithUtf8Bom_IsInstalled(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 506
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+  Failed ContextGuru.Tests.InstallerTests.Uninstall_DirectoryAtConfigPath_Exit1_ChangesNothing(agent: "antigravity") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Uninstall_DirectoryAtConfigPath_Exit1_ChangesNothing(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 523
+   at InvokeStub_InstallerTests.Uninstall_DirectoryAtConfigPath_Exit1_ChangesNothing(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Install_Twice_ChangesNothing(agent: "antigravity") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Infrastructure.Install.AgentInstaller.Install(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Infrastructure\Install\AgentInstaller.cs:line 12
+   at ContextGuru.Tests.InstallerTests.Install_Twice_ChangesNothing(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 86
+   at InvokeStub_InstallerTests.Install_Twice_ChangesNothing(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Uninstall_ConfigChangedAfterRead_Aborts_LeavesNewerFile_NoBackup_KeepsCommandFiles(agent: "antigravity") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Uninstall_ConfigChangedAfterRead_Aborts_LeavesNewerFile_NoBackup_KeepsCommandFiles(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 310
+   at InvokeStub_InstallerTests.Uninstall_ConfigChangedAfterRead_Aborts_LeavesNewerFile_NoBackup_KeepsCommandFiles(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Uninstall_RemovesOnlyMarkedFilesAndTheEntry(agent: "antigravity") [2 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Uninstall_RemovesOnlyMarkedFilesAndTheEntry(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 565
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+  Failed ContextGuru.Tests.InstallerTests.Installer_DefaultRegistrars_CoverEveryAgentName [9 ms]
+  Error Message:
+   Assert.Null() Failure: Value is not null
+Expected: null
+Actual:   System.ArgumentException: Unknown agent. (Parameter 'agent')
+   at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Infrastructure.Install.AgentInstaller.Uninstall(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Infrastructure\Install\AgentInstaller.cs:line 33
+   at ContextGuru.Tests.InstallerTests.<>c__DisplayClass79_1.<Installer_DefaultRegistrars_CoverEveryAgentName>b__0() in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 1320
+   at Xunit.Record.Exception(Action testCode) in /_/src/xunit.core/Record.cs:line 25
+  Stack Trace:
+     at ContextGuru.Tests.InstallerTests.Installer_DefaultRegistrars_CoverEveryAgentName() in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 1320
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Install_ConfigGainsBomAfterRead_Aborts(agent: "antigravity") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_ConfigGainsBomAfterRead_Aborts(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 328
+   at InvokeStub_InstallerTests.Install_ConfigGainsBomAfterRead_Aborts(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Install_ConfigChangedAfterRead_Aborts_LeavesNewerFile_NoBackup_NoOtherWrites(agent: "antigravity", original: null) [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_ConfigChangedAfterRead_Aborts_LeavesNewerFile_NoBackup_NoOtherWrites(String agent, String original) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 289
+   at InvokeStub_InstallerTests.Install_ConfigChangedAfterRead_Aborts_LeavesNewerFile_NoBackup_NoOtherWrites(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Install_ConfigChangedAfterRead_Aborts_LeavesNewerFile_NoBackup_NoOtherWrites(agent: "antigravity", original: "{ \"a\": 1 }") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_ConfigChangedAfterRead_Aborts_LeavesNewerFile_NoBackup_NoOtherWrites(String agent, String original) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 289
+   at InvokeStub_InstallerTests.Install_ConfigChangedAfterRead_Aborts_LeavesNewerFile_NoBackup_NoOtherWrites(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Install_ExistingConfig_IsBackedUp_AndNotAgainWhenUnchanged(agent: "antigravity") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_ExistingConfig_IsBackedUp_AndNotAgainWhenUnchanged(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 158
+   at InvokeStub_InstallerTests.Install_ExistingConfig_IsBackedUp_AndNotAgainWhenUnchanged(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Uninstall_SymlinkedConfig_UpdatesTheTarget_KeepsTheLink(agent: "antigravity") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Uninstall_SymlinkedConfig_UpdatesTheTarget_KeepsTheLink(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 227
+   at InvokeStub_InstallerTests.Uninstall_SymlinkedConfig_UpdatesTheTarget_KeepsTheLink(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Install_StaleMarkedCommandFile_IsRewrittenWithoutBackup(agent: "antigravity", usesSkillLayout: True) [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_StaleMarkedCommandFile_IsRewrittenWithoutBackup(String agent, Boolean usesSkillLayout) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 138
+   at InvokeStub_InstallerTests.Install_StaleMarkedCommandFile_IsRewrittenWithoutBackup(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Install_InvalidUtf8AfterBom_ChangesNothing_AndReportsWhy(agent: "antigravity") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_InvalidUtf8AfterBom_ChangesNothing_AndReportsWhy(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 486
+   at InvokeStub_InstallerTests.Install_InvalidUtf8AfterBom_ChangesNothing_AndReportsWhy(Object, Span`1)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Install_ProtectedAcl_IsKept(agent: "antigravity") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_ProtectedAcl_IsKept(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 248
+   at InvokeStub_InstallerTests.Install_ProtectedAcl_IsKept(Object, Span`1)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Uninstall_UnparseableConfig_ChangesNothing(agent: "antigravity") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Uninstall_UnparseableConfig_ChangesNothing(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 544
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+  Failed ContextGuru.Tests.InstallerTests.Uninstall_Twice_ChangesNothing(agent: "antigravity") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Infrastructure.Install.AgentInstaller.Install(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Infrastructure\Install\AgentInstaller.cs:line 12
+   at ContextGuru.Tests.InstallerTests.Uninstall_Twice_ChangesNothing(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 596
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+  Failed ContextGuru.Tests.InstallerTests.Install_KeepsOtherConfigKeys_Order_AndLiteralCharacters_AcrossUninstall(agent: "antigravity") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_KeepsOtherConfigKeys_Order_AndLiteralCharacters_AcrossUninstall(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 385
+   at InvokeStub_InstallerTests.Install_KeepsOtherConfigKeys_Order_AndLiteralCharacters_AcrossUninstall(Object, Span`1)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Install_SymlinkedConfig_UpdatesTheTarget_KeepsTheLink(agent: "antigravity") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_SymlinkedConfig_UpdatesTheTarget_KeepsTheLink(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 185
+   at InvokeStub_InstallerTests.Install_SymlinkedConfig_UpdatesTheTarget_KeepsTheLink(Object, Span`1)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Uninstall_MissingConfig_CreatesNothing(agent: "antigravity") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Infrastructure.Install.AgentInstaller.Uninstall(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Infrastructure\Install\AgentInstaller.cs:line 33
+   at ContextGuru.Install.Installer.Run(String[] args, String baseFolder, TextWriter output, TextWriter error) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru\Install\Installer.cs:line 32
+   at ContextGuru.Tests.InstallerTests.RunInstaller(TempDir dir, String[] args) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 50
+   at ContextGuru.Tests.InstallerTests.Uninstall_MissingConfig_CreatesNothing(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 618
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+  Failed ContextGuru.Tests.InstallerTests.Install_UnmarkedCommandFile_IsBackedUpToBak_ThenBak1_ThenBak2(agent: "antigravity") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_UnmarkedCommandFile_IsBackedUpToBak_ThenBak1_ThenBak2(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 112
+   at InvokeStub_InstallerTests.Install_UnmarkedCommandFile_IsBackedUpToBak_ThenBak1_ThenBak2(Object, Span`1)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Install_FolderNamedBak_CountsAsTaken_BackupUsesBak1(agent: "antigravity") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_FolderNamedBak_CountsAsTaken_BackupUsesBak1(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 347
+   at InvokeStub_InstallerTests.Install_FolderNamedBak_CountsAsTaken_BackupUsesBak1(Object, Span`1)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.Run_ReplaceFails_ErrorNamesConfigAndBackupPath_OnOneLine(agent: "antigravity") [2 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Run_ReplaceFails_ErrorNamesConfigAndBackupPath_OnOneLine(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 1225
+   at InvokeStub_InstallerTests.Run_ReplaceFails_ErrorNamesConfigAndBackupPath_OnOneLine(Object, Span`1)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ContextGuru.Tests.InstallerTests.AgentTargets_EveryName_HasATarget [< 1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.AgentTargets_EveryName_HasATarget() in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 1174
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed ContextGuru.Tests.InstallerTests.Install_SymlinkedCommandFile_UpdatesTheTarget_KeepsTheLink(agent: "antigravity") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_SymlinkedCommandFile_UpdatesTheTarget_KeepsTheLink(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 204
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+  Failed ContextGuru.Tests.InstallerTests.Install_InvalidUtf8Config_ChangesNothing_AndReportsWhy(agent: "antigravity") [2 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_InvalidUtf8Config_ChangesNothing_AndReportsWhy(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 465
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+  Failed ContextGuru.Tests.InstallerTests.Install_WritesMarkedFiles_AndRegistersServer(agent: "antigravity") [1 ms]
+  Error Message:
+   System.ArgumentException : Unknown agent. (Parameter 'agent')
+  Stack Trace:
+     at ContextGuru.Core.Install.AgentTargets.For(String agent, String baseFolder) in D:\Projects\ContextGuru\.worktrees\review-sp3\src\ContextGuru.Core\Install\AgentTargets.cs:line 65
+   at ContextGuru.Tests.InstallerTests.Target(String agent, TempDir dir) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 17
+   at ContextGuru.Tests.InstallerTests.Install_WritesMarkedFiles_AndRegistersServer(String agent) in D:\Projects\ContextGuru\.worktrees\review-sp3\tests\ContextGuru.Tests\InstallerTests.cs:line 61
+   at InvokeStub_InstallerTests.Install_WritesMarkedFiles_AndRegistersServer(Object, Span`1)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+
+Failed!  - Failed:    36, Passed:   206, Skipped:     0, Total:   242, Duration: 13 s - ContextGuru.Tests.dll (net10.0)

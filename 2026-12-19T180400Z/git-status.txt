@@ -1,0 +1,5 @@
+﻿ M src/ContextGuru.Core/Install/AgentTargets.cs
+ M src/ContextGuru.Core/Install/TemplateRenderer.cs
+ M src/ContextGuru.Infrastructure/Install/JsonAgentConfigRegistrar.cs
+ M tests/ContextGuru.Tests/InstallerTests.cs
+ M tests/ContextGuru.Tests/TemplateTests.cs

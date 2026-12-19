@@ -1,0 +1,19 @@
+﻿  ContextGuru.Core -> D:\Projects\ContextGuru\.worktrees\46-antigravity-install\src\ContextGuru.Core\bin\Release\net10.0\ContextGuru.Core.dll
+D:\Projects\ContextGuru\.worktrees\46-antigravity-install\src\ContextGuru\ContextGuru.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg
+D:\Projects\ContextGuru\.worktrees\46-antigravity-install\src\ContextGuru\ContextGuru.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-mr7c-36pq-2g89
+D:\Projects\ContextGuru\.worktrees\46-antigravity-install\tests\ContextGuru.Tests\ContextGuru.Tests.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg
+D:\Projects\ContextGuru\.worktrees\46-antigravity-install\tests\ContextGuru.Tests\ContextGuru.Tests.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-mr7c-36pq-2g89
+  ContextGuru.Infrastructure -> D:\Projects\ContextGuru\.worktrees\46-antigravity-install\src\ContextGuru.Infrastructure\bin\Release\net10.0\ContextGuru.Infrastructure.dll
+  ContextGuru -> D:\Projects\ContextGuru\.worktrees\46-antigravity-install\src\ContextGuru\bin\Release\net10.0\ContextGuru.dll
+  ContextGuru.Tests -> D:\Projects\ContextGuru\.worktrees\46-antigravity-install\tests\ContextGuru.Tests\bin\Release\net10.0\ContextGuru.Tests.dll
+
+Build succeeded.
+
+D:\Projects\ContextGuru\.worktrees\46-antigravity-install\src\ContextGuru\ContextGuru.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg
+D:\Projects\ContextGuru\.worktrees\46-antigravity-install\src\ContextGuru\ContextGuru.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-mr7c-36pq-2g89
+D:\Projects\ContextGuru\.worktrees\46-antigravity-install\tests\ContextGuru.Tests\ContextGuru.Tests.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg
+D:\Projects\ContextGuru\.worktrees\46-antigravity-install\tests\ContextGuru.Tests\ContextGuru.Tests.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-mr7c-36pq-2g89
+    4 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:03.06

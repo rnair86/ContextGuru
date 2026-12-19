@@ -1,0 +1,2 @@
+﻿exit_code=0
+note=Read-only --add-dir probe. Real config hash was not compared because Get-FileHash is unavailable in PS 5.1.

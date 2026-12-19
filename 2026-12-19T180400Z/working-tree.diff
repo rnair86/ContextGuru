@@ -1,0 +1,351 @@
+﻿diff --git a/src/ContextGuru.Core/Install/AgentTargets.cs b/src/ContextGuru.Core/Install/AgentTargets.cs
+index 86da26c..9fec280 100644
+--- a/src/ContextGuru.Core/Install/AgentTargets.cs
++++ b/src/ContextGuru.Core/Install/AgentTargets.cs
+@@ -51,7 +51,7 @@ public static class AgentTargets
+     public static IEnumerable<string> CommandNames => CommandDefinition.Names;
+ 
+     /// <summary>Every agent name accepted by <see cref="For"/>. Add a name here and an arm there.</summary>
+-    public static IReadOnlyList<string> Names { get; } = ["claude", "codex", "cursor"];
++    public static IReadOnlyList<string> Names { get; } = ["claude", "codex", "cursor", "antigravity"];
+ 
+     public static AgentTarget For(string agent, string baseFolder) => agent switch
+     {
+@@ -62,6 +62,9 @@ public static class AgentTargets
+             ManagedMarker, UsesSkillLayout: true),
+         "cursor" => new(agent, Path.Combine(baseFolder, ".cursor", "mcp.json"), ConfigFormat.Json,
+             Path.Combine(baseFolder, ".cursor", "commands"), ".md", "the text after the command name", "contextguru-{0}", ManagedMarker),
++        "antigravity" => new(agent, Path.Combine(baseFolder, ".gemini", "config", "mcp_config.json"), ConfigFormat.Json,
++            Path.Combine(baseFolder, ".gemini", "config", "skills"), ".md", "the text after the skill name", "{0}",
++            ManagedMarker, UsesSkillLayout: true),
+         _ => throw new ArgumentException("Unknown agent.", nameof(agent)),
+     };
+ }
+diff --git a/src/ContextGuru.Core/Install/TemplateRenderer.cs b/src/ContextGuru.Core/Install/TemplateRenderer.cs
+index 62a6023..027c49f 100644
+--- a/src/ContextGuru.Core/Install/TemplateRenderer.cs
++++ b/src/ContextGuru.Core/Install/TemplateRenderer.cs
+@@ -32,7 +32,7 @@ public static class TemplateRenderer
+         var command = CommandDefinition.For(commandName);
+         var template = ReadTemplate(command.Name);
+         var address = string.Format(CultureInfo.InvariantCulture, target.ToolName, command.ToolName);
+-        var tool = target.Agent == "codex" ? $"`{address}` on the `contextguru` MCP server" : $"`{address}`";
++        var tool = target.ToolName == "{0}" ? $"`{address}` on the `contextguru` MCP server" : $"`{address}`";
+         var args = target.Agent == "claude" ? $"`{target.ArgsPlaceholder}`" : target.ArgsPlaceholder;
+         var body = template[AgentTargets.ManagedMarker.Length..]
+             .Replace(ToolPlaceholder, tool, StringComparison.Ordinal)
+diff --git a/src/ContextGuru.Infrastructure/Install/JsonAgentConfigRegistrar.cs b/src/ContextGuru.Infrastructure/Install/JsonAgentConfigRegistrar.cs
+index bfb65c0..542401d 100644
+--- a/src/ContextGuru.Infrastructure/Install/JsonAgentConfigRegistrar.cs
++++ b/src/ContextGuru.Infrastructure/Install/JsonAgentConfigRegistrar.cs
+@@ -26,7 +26,7 @@ public sealed class JsonAgentConfigRegistrar : IAgentConfigRegistrar
+     // Test hook, called once the config's temp file is written, just before the re-check and the replace. Lets a test change the file at that moment.
+     internal Action<string>? BeforeConfigWrite { get; init; }
+ 
+-    public IReadOnlyCollection<string> Agents => ["claude", "cursor"];
++    public IReadOnlyCollection<string> Agents => ["claude", "cursor", "antigravity"];
+ 
+     public void Register(AgentTarget target)
+     {
+diff --git a/tests/ContextGuru.Tests/InstallerTests.cs b/tests/ContextGuru.Tests/InstallerTests.cs
+index c031e9b..a20fe55 100644
+--- a/tests/ContextGuru.Tests/InstallerTests.cs
++++ b/tests/ContextGuru.Tests/InstallerTests.cs
+@@ -54,6 +54,7 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     public void Install_WritesMarkedFiles_AndRegistersServer(string agent)
+     {
+         using var dir = new TempDir();
+@@ -77,6 +78,7 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     public void Install_Twice_ChangesNothing(string agent)
+     {
+         using var dir = new TempDir();
+@@ -102,6 +104,7 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     public void Install_UnmarkedCommandFile_IsBackedUpToBak_ThenBak1_ThenBak2(string agent)
+     {
+         using var dir = new TempDir();
+@@ -128,12 +131,16 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     public void Install_StaleMarkedCommandFile_IsRewrittenWithoutBackup(string agent)
+     {
+         using var dir = new TempDir();
+         var target = Target(agent, dir);
+         var save = target.GetCommandPath("save-context");
+-        Write(save, "<!-- contextguru:managed v1 -->\nold text");
++        var stale = target.UsesSkillLayout
++            ? "---\nname: cg-save-context\ndescription: old\n---\n" + AgentTargets.ManagedMarker + "\nold text"
++            : AgentTargets.ManagedMarker + "\nold text";
++        Write(save, stale);
+ 
+         new AgentInstaller(dir.Path).Install(agent);
+ 
+@@ -144,6 +151,7 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     public void Install_ExistingConfig_IsBackedUp_AndNotAgainWhenUnchanged(string agent)
+     {
+         using var dir = new TempDir();
+@@ -170,6 +178,7 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     public void Install_SymlinkedConfig_UpdatesTheTarget_KeepsTheLink(string agent)
+     {
+         using var dir = new TempDir();
+@@ -188,6 +197,7 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     public void Install_SymlinkedCommandFile_UpdatesTheTarget_KeepsTheLink(string agent)
+     {
+         using var dir = new TempDir();
+@@ -210,6 +220,7 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     public void Uninstall_SymlinkedConfig_UpdatesTheTarget_KeepsTheLink(string agent)
+     {
+         using var dir = new TempDir();
+@@ -229,6 +240,7 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     [SupportedOSPlatform("windows")]
+     public void Install_ProtectedAcl_IsKept(string agent)
+     {
+@@ -267,8 +279,10 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude", """{ "a": 1 }""")]
+     [InlineData("cursor", """{ "a": 1 }""")]
++    [InlineData("antigravity", """{ "a": 1 }""")]
+     [InlineData("claude", null)]
+     [InlineData("cursor", null)]
++    [InlineData("antigravity", null)]
+     public void Install_ConfigChangedAfterRead_Aborts_LeavesNewerFile_NoBackup_NoOtherWrites(string agent, string? original)
+     {
+         using var dir = new TempDir();
+@@ -289,6 +303,7 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     public void Uninstall_ConfigChangedAfterRead_Aborts_LeavesNewerFile_NoBackup_KeepsCommandFiles(string agent)
+     {
+         using var dir = new TempDir();
+@@ -306,6 +321,7 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     public void Install_ConfigGainsBomAfterRead_Aborts(string agent)
+     {
+         using var dir = new TempDir();
+@@ -324,6 +340,7 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     public void Install_FolderNamedBak_CountsAsTaken_BackupUsesBak1(string agent)
+     {
+         using var dir = new TempDir();
+@@ -341,6 +358,7 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     public void Install_StaleEntry_IsReplaced_AndOldConfigBackedUp(string agent)
+     {
+         using var dir = new TempDir();
+@@ -360,6 +378,7 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     public void Install_KeepsOtherConfigKeys_Order_AndLiteralCharacters_AcrossUninstall(string agent)
+     {
+         using var dir = new TempDir();
+@@ -409,11 +428,18 @@ public class InstallerTests
+     [InlineData("cursor", "{\"mcpServers\": []}")]
+     [InlineData("cursor", "{\"a\": 1, \"a\": 2}")]
+     [InlineData("cursor", "{\"mcpServers\": {\"x\": {}, \"x\": {}}}")]
++    [InlineData("antigravity", "{ not json")]
++    [InlineData("antigravity", "")]
++    [InlineData("antigravity", "{\"mcpServers\": []}")]
++    [InlineData("antigravity", "{\"a\": 1, \"a\": 2}")]
++    [InlineData("antigravity", "{\"mcpServers\": {\"x\": {}, \"x\": {}}}")]
+     // Duplicate keys inside the existing entry, and inside another server's object.
+     [InlineData("claude", "{\"mcpServers\": {\"contextguru\": {\"command\": \"a\", \"command\": \"b\"}}}")]
+     [InlineData("claude", "{\"mcpServers\": {\"x\": {\"command\": \"a\", \"command\": \"b\"}}}")]
+     [InlineData("cursor", "{\"mcpServers\": {\"contextguru\": {\"command\": \"a\", \"command\": \"b\"}}}")]
+     [InlineData("cursor", "{\"mcpServers\": {\"x\": {\"command\": \"a\", \"command\": \"b\"}}}")]
++    [InlineData("antigravity", "{\"mcpServers\": {\"contextguru\": {\"command\": \"a\", \"command\": \"b\"}}}")]
++    [InlineData("antigravity", "{\"mcpServers\": {\"x\": {\"command\": \"a\", \"command\": \"b\"}}}")]
+     public void Install_UnparseableConfig_ChangesNothing_AndReportsWhy(string agent, string config)
+     {
+         using var dir = new TempDir();
+@@ -432,6 +458,7 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     public void Install_InvalidUtf8Config_ChangesNothing_AndReportsWhy(string agent)
+     {
+         using var dir = new TempDir();
+@@ -452,6 +479,7 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     public void Install_InvalidUtf8AfterBom_ChangesNothing_AndReportsWhy(string agent)
+     {
+         using var dir = new TempDir();
+@@ -471,6 +499,7 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     public void Install_ConfigWithUtf8Bom_IsInstalled(string agent)
+     {
+         using var dir = new TempDir();
+@@ -487,6 +516,7 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     public void Uninstall_DirectoryAtConfigPath_Exit1_ChangesNothing(string agent)
+     {
+         using var dir = new TempDir();
+@@ -504,17 +534,20 @@ public class InstallerTests
+         Assert.True(File.Exists(target.GetCommandPath("save-context")));
+     }
+ 
+-    [Fact]
+-    public void Uninstall_UnparseableConfig_ChangesNothing()
++    [Theory]
++    [InlineData("claude")]
++    [InlineData("cursor")]
++    [InlineData("antigravity")]
++    public void Uninstall_UnparseableConfig_ChangesNothing(string agent)
+     {
+         using var dir = new TempDir();
+-        var target = Target("claude", dir);
+-        new AgentInstaller(dir.Path).Install("claude");
++        var target = Target(agent, dir);
++        new AgentInstaller(dir.Path).Install(agent);
+         Write(target.ConfigPath, "{ not json");
+         AgeFiles(dir);
+         var before = Files(dir).Order().ToArray();
+ 
+-        var (code, _, error) = RunInstaller(dir, "uninstall", "--agent", "claude");
++        var (code, _, error) = RunInstaller(dir, "uninstall", "--agent", agent);
+ 
+         Assert.Equal(1, code);
+         Assert.NotEmpty(error);
+@@ -525,6 +558,7 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     public void Uninstall_RemovesOnlyMarkedFilesAndTheEntry(string agent)
+     {
+         using var dir = new TempDir();
+@@ -554,6 +588,7 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     public void Uninstall_Twice_ChangesNothing(string agent)
+     {
+         using var dir = new TempDir();
+@@ -575,6 +610,7 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     public void Uninstall_MissingConfig_CreatesNothing(string agent)
+     {
+         using var dir = new TempDir();
+@@ -1127,7 +1163,7 @@ public class InstallerTests
+         var (code, _, error) = RunInstaller(dir, "install", "--agent", "nope");
+ 
+         Assert.Equal(2, code);
+-        Assert.Equal("Usage: contextguru install|uninstall --agent claude|codex|cursor", error.Trim());
++        Assert.Equal("Usage: contextguru install|uninstall --agent claude|codex|cursor|antigravity", error.Trim());
+     }
+ 
+     [Fact]
+@@ -1182,6 +1218,7 @@ public class InstallerTests
+     [Theory]
+     [InlineData("claude")]
+     [InlineData("cursor")]
++    [InlineData("antigravity")]
+     public void Run_ReplaceFails_ErrorNamesConfigAndBackupPath_OnOneLine(string agent)
+     {
+         using var dir = new TempDir();
+@@ -1240,7 +1277,7 @@ public class InstallerTests
+ 
+         Assert.Equal(2, result.ExitCode);
+         Assert.Empty(result.Stdout);
+-        Assert.Contains("install|uninstall --agent claude|codex|cursor", result.Stderr);
++        Assert.Contains("install|uninstall --agent claude|codex|cursor|antigravity", result.Stderr);
+     }
+ 
+     [Fact]
+diff --git a/tests/ContextGuru.Tests/TemplateTests.cs b/tests/ContextGuru.Tests/TemplateTests.cs
+index 8e775a4..7fc9f3b 100644
+--- a/tests/ContextGuru.Tests/TemplateTests.cs
++++ b/tests/ContextGuru.Tests/TemplateTests.cs
+@@ -23,6 +23,7 @@ public sealed class TemplateTests
+     [InlineData("claude", ".claude.json", ConfigFormat.Json, ".claude/commands", ".md", "$ARGUMENTS")]
+     [InlineData("codex", ".codex/config.toml", ConfigFormat.Toml, ".agents/skills", ".md", "the text after the skill name")]
+     [InlineData("cursor", ".cursor/mcp.json", ConfigFormat.Json, ".cursor/commands", ".md", "the text after the command name")]
++    [InlineData("antigravity", ".gemini/config/mcp_config.json", ConfigFormat.Json, ".gemini/config/skills", ".md", "the text after the skill name")]
+     public void TargetUsesSpikeLocationsUnderBaseFolder(string agent, string configPath, ConfigFormat format,
+         string commandFolder, string extension, string args)
+     {
+@@ -51,6 +52,7 @@ public sealed class TemplateTests
+     [InlineData("claude", "`mcp__contextguru__", "`", "`$ARGUMENTS`")]
+     [InlineData("codex", "`", "` on the `contextguru` MCP server", "the text after the skill name")]
+     [InlineData("cursor", "`contextguru-", "`", "the text after the command name")]
++    [InlineData("antigravity", "`", "` on the `contextguru` MCP server", "the text after the skill name")]
+     public void EmbeddedTemplatesRenderAllCommandsForTarget(string agent, string toolPrefix, string toolSuffix, string args)
+     {
+         using var temp = new TempDir();
+@@ -69,7 +71,7 @@ public sealed class TemplateTests
+         foreach (var (name, body) in commands)
+         {
+             var rendered = TemplateRenderer.Render(name, target).ReplaceLineEndings("\n");
+-            var frontMatter = agent == "codex"
++            var frontMatter = target.UsesSkillLayout
+                 ? $"---\nname: cg-{name}\ndescription: Run ContextGuru {name}.\n---\n"
+                 : "";
+ 
+@@ -77,7 +79,7 @@ public sealed class TemplateTests
+             Assert.True(target.IsManagedCommand(rendered));
+             Assert.True(target.IsManagedCommand(rendered.ReplaceLineEndings("\r\n")));
+             Assert.False(target.IsManagedCommand(frontMatter + "Other content\n" + Marker + "\n"));
+-            var relativePath = agent == "codex" ? $"cg-{name}/SKILL.md" : $"cg-{name}.md";
++            var relativePath = target.UsesSkillLayout ? $"cg-{name}/SKILL.md" : $"cg-{name}.md";
+             Assert.Equal(Path.GetFullPath(relativePath, target.CommandFolder), target.GetCommandPath(name));
+         }
+     }

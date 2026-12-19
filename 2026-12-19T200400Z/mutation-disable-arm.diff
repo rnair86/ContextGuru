@@ -1,0 +1,14 @@
+diff --git a/src/ContextGuru.Core/Install/AgentTargets.cs b/src/ContextGuru.Core/Install/AgentTargets.cs
+index 9fec280..d0b80e3 100644
+--- a/src/ContextGuru.Core/Install/AgentTargets.cs
++++ b/src/ContextGuru.Core/Install/AgentTargets.cs
+@@ -62,9 +62,6 @@ public static class AgentTargets
+             ManagedMarker, UsesSkillLayout: true),
+         "cursor" => new(agent, Path.Combine(baseFolder, ".cursor", "mcp.json"), ConfigFormat.Json,
+             Path.Combine(baseFolder, ".cursor", "commands"), ".md", "the text after the command name", "contextguru-{0}", ManagedMarker),
+-        "antigravity" => new(agent, Path.Combine(baseFolder, ".gemini", "config", "mcp_config.json"), ConfigFormat.Json,
+-            Path.Combine(baseFolder, ".gemini", "config", "skills"), ".md", "the text after the skill name", "{0}",
+-            ManagedMarker, UsesSkillLayout: true),
+         _ => throw new ArgumentException("Unknown agent.", nameof(agent)),
+     };
+ }
