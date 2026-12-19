@@ -38,7 +38,7 @@ Spike #45 (2026-12-19) checked these against the tools installed on the author's
 1.  **Antigravity** (agy 1.6.1, verified). Global MCP config is `~/.gemini/config/mcp_config.json` with the top-level key `mcpServers`; stdio entries take `command`, `args`, `env`. `agy mcp add [flags] <name> <command> [args...]` also exists (flags go before the name). Skills are `SKILL.md` folders (frontmatter `name`, `description`) discovered under `~/.gemini/config/` globally and `.agents/skills/` per workspace. No slash command or argument placeholder is documented for skills.
 2.  **OpenCode** (v2.6.4, verified). The installed version uses the **v2** schema, so the earlier v1 assumption was wrong: a server is `mcp.servers.<name> = { "type": "local", "command": ["contextguru"] }` in `~/.config/opencode/opencode.json(c)`. `opencode mcp add <name> --global -- <command>` writes it. Custom commands are `~/.config/opencode/commands/<name>.md`; the body is the prompt and `$ARGUMENTS` is the placeholder. Skills are also read from `~/.claude/skills`.
 3.  **Grok Build** (1.0.112, verified). `grok mcp add <name> -- <command>` (`--scope user` by default) writes `[mcp_servers.<name>]` with `command`, `args`, `env` to `~/.grok/config.toml`. Grok also loads MCP servers from `~/.claude.json` and `.mcp.json`, and skills and commands from `.grok`, `.agents`, `.claude` and `.cursor` folders by default. `grok inspect` on this machine already lists the `contextguru` server (from `~/.claude.json`) and the four `cg-*` skills. A skill with `user-invocable: true` becomes a slash command; `$ARGUMENTS` and an `argument-hint` frontmatter field are supported.
-4.  **Muse Code** (not installed, official docs only: dev.meta.ai/docs/muse-code). MCP **is** supported. Settings are `~/.config/muse/settings.json` (or `$XDG_CONFIG_HOME/muse/settings.json`) and must contain `"schema_version": 1`. A server is `mcp_servers.<name> = { "transport": "stdio", "command": "contextguru", "args": [] }`. Skills load from `~/.agents/skills`, `~/.claude/skills` and `~/.codex/skills` (among others) and run by slash shortcut. This is unverified on a real install.
+4.  **Muse Code** (1.5.1, verified; docs at dev.meta.ai/docs/muse-code). MCP is supported. Settings are `~/.config/muse/settings.json` with a numeric `schema_version`. The real file stores servers under **`mcpServers`**, while the official docs show `mcp_servers`, so the file shape is not safe to hand-write. `muse mcp add <name> [-e KEY=VALUE] -- <command> [args]` (default `--user`) writes the entry, and `muse mcp list` and `muse mcp get <name>` read it. `muse mcp add` refuses a name that already exists, so install must check with `muse mcp get` first. Muse does **not** read `~/.claude.json`: on this machine `muse mcp list` shows only `atlassian` and `github`, not `contextguru`. It does load skills from `~/.agents/skills`: `muse skills list` shows the four `cg-*` skills written by the Codex install.
 5.  The installer targets the **global** (user-level) config for each agent, matching the current behavior for the existing three. Project-level config is out of scope.
 6.  All agents start the server in the project folder or support roots, as for Cursor and Codex today. If an agent does not, the `projectPath` argument and working folder cover it.
 
@@ -61,7 +61,7 @@ The spike found that OpenCode, Grok Build and Antigravity all ship an `mcp add` 
 *   **B. Parameterize the JSON registrar.** One registrar, one set of safety behavior (strict UTF-8, duplicate keys rejected, atomic write, backup, concurrent-edit check). Fits Antigravity and Muse Code with small settings (key path, entry builder, required `schema_version`). Cost: the registrar's tests grow, and a mistake in shared code touches all JSON agents.
 *   **C. Hand-write a TOML editor or add a TOML package for Grok.** Only needed if no CLI exists. Rejected: the Grok CLI exists.
 
-Recommendation: **A** for OpenCode and Grok (their config shape is the most likely to change, and the CLI owns it); **B** for Antigravity (identical to Cursor's shape, so no change to the registrar) and Muse Code (settings file is JSON; `muse` CLI `mcp add` was not confirmed). This removes the registrar redesign from the OpenCode ticket.
+Recommendation: **A** for OpenCode, Grok and Muse Code (their config shapes are the most likely to change, and Muse's real file already differs from its docs; each CLI owns its file); **B** for Antigravity only, which has the same `mcpServers` shape as Cursor, so the existing JSON registrar needs no change. This removes the registrar redesign from the OpenCode ticket and shares one CLI-registrar pattern across three agents (see `CodexCliConfigRegistrar`).
 
 ### Design question: do the new agents need their own command files?
 
@@ -79,7 +79,7 @@ This must be decided before tickets #46 to #49 are started: see Open Questions.
 | antigravity | `~/.gemini/config/mcp_config.json` (verified) | `mcpServers.contextguru = {command, args}` (verified) | Skills: `~/.gemini/config/skills/cg-*/SKILL.md`. No slash or argument placeholder documented. | Json (existing shape) |
 | opencode | `~/.config/opencode/opencode.json(c)` (v2.6.4, verified) | `mcp.servers.contextguru = {type: "local", command: ["contextguru"]}` | `~/.config/opencode/commands/cg-*.md`, `$ARGUMENTS` placeholder | `opencode mcp add --global` CLI |
 | grok | `~/.grok/config.toml` (verified) | `[mcp_servers.contextguru]`, `command`, `args` | Skills with `user-invocable: true`; already discovers `~/.claude` and `~/.agents` | `grok mcp add` CLI |
-| muse | `~/.config/muse/settings.json` (docs only) | `mcp_servers.contextguru = {transport: "stdio", command, args}`, `schema_version: 1` | Skills from `~/.agents/skills`, `~/.claude/skills` (docs only) | Json (settings, small changes), or `muse` CLI if it has `mcp add` |
+| muse | `~/.config/muse/settings.json` (verified, key is `mcpServers`) | written by `muse mcp add contextguru -- contextguru` | Skills from `~/.agents/skills` (verified: `cg-*` already listed) | `muse mcp add` CLI |
 
 Command naming follows the existing rule: Claude and Cursor use `/name`, Codex uses `$name`. Each new agent's tool-name format and argument placeholder (`ArgsPlaceholder`, `ToolName`) are confirmed in the spike, because agents without an argument placeholder need the command body to say exactly what to pass.
 
@@ -155,14 +155,14 @@ Inherited from `AGENTS.md`. Deltas only:
 
 ## Open Questions
 
-Answered by spike #45 (see Assumptions): Muse Code supports MCP (official docs); Grok has `grok mcp add`; Antigravity uses `mcpServers` in `~/.gemini/config/mcp_config.json`; OpenCode installed is v2.
+Answered by spike #45 (see Assumptions): Muse Code supports MCP and has `muse mcp add`; Grok has `grok mcp add`; OpenCode has `opencode mcp add --global`; Antigravity uses `mcpServers` in `~/.gemini/config/mcp_config.json`; installed OpenCode is v2.
 
 Still open, for the user:
 
 1.  **Own command files or reuse?** Grok Build and Muse Code (and OpenCode, for skills) already read `~/.claude/skills`, `~/.agents/skills` and similar folders, and Grok already lists the four `cg-*` skills here. Should the new agents (a) register only the MCP server and rely on the shared skill folders, (b) also write native command files, or (c) write the shared Codex skill layout? Recommendation: **(a) or (c)** for Grok and Muse, to avoid duplicate commands. This changes the scope of #48 and #49.
-2.  **Registrar approach:** option A (agent CLI) for OpenCode and Grok, option B (JSON) for Antigravity and Muse, as recommended above. Confirm.
+2.  **Registrar approach:** option A (agent CLI) for OpenCode, Grok and Muse Code, option B (existing JSON registrar) for Antigravity, as recommended above. Confirm.
 3.  **Names:** `--agent grok` and `muse`, or `grok-build` and `muse-code`?
-4.  **Hand check:** saving in one new agent and reading in another was not run, because it edits real agent configuration and Muse Code is not installed. Run it per agent in the install tickets, in a throwaway home folder where the agent allows one.
+4.  **Hand check:** saving in one new agent and reading in another was not run, because it edits real agent configuration. Run it per agent in the install tickets, in a throwaway home folder where the agent allows one.
 5.  **OpenCode v1:** do we also support the older `mcp.<name>` shape for users on OpenCode v1? Recommendation: no, the CLI option (A) makes this moot.
 
 ## Proposed Ticket Breakdown
