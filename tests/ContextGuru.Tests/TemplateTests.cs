@@ -23,6 +23,7 @@ public sealed class TemplateTests
     [InlineData("claude", ".claude.json", ConfigFormat.Json, ".claude/commands", ".md", "$ARGUMENTS")]
     [InlineData("codex", ".codex/config.toml", ConfigFormat.Toml, ".agents/skills", ".md", "the text after the skill name")]
     [InlineData("cursor", ".cursor/mcp.json", ConfigFormat.Json, ".cursor/commands", ".md", "the text after the command name")]
+    [InlineData("antigravity", ".gemini/config/mcp_config.json", ConfigFormat.Json, ".gemini/config/skills", ".md", "the text after the skill name")]
     public void TargetUsesSpikeLocationsUnderBaseFolder(string agent, string configPath, ConfigFormat format,
         string commandFolder, string extension, string args)
     {
@@ -51,6 +52,7 @@ public sealed class TemplateTests
     [InlineData("claude", "`mcp__contextguru__", "`", "`$ARGUMENTS`")]
     [InlineData("codex", "`", "` on the `contextguru` MCP server", "the text after the skill name")]
     [InlineData("cursor", "`contextguru-", "`", "the text after the command name")]
+    [InlineData("antigravity", "`", "` on the `contextguru` MCP server", "the text after the skill name")]
     public void EmbeddedTemplatesRenderAllCommandsForTarget(string agent, string toolPrefix, string toolSuffix, string args)
     {
         using var temp = new TempDir();
@@ -69,7 +71,7 @@ public sealed class TemplateTests
         foreach (var (name, body) in commands)
         {
             var rendered = TemplateRenderer.Render(name, target).ReplaceLineEndings("\n");
-            var frontMatter = agent == "codex"
+            var frontMatter = target.UsesSkillLayout
                 ? $"---\nname: cg-{name}\ndescription: Run ContextGuru {name}.\n---\n"
                 : "";
 
@@ -77,7 +79,7 @@ public sealed class TemplateTests
             Assert.True(target.IsManagedCommand(rendered));
             Assert.True(target.IsManagedCommand(rendered.ReplaceLineEndings("\r\n")));
             Assert.False(target.IsManagedCommand(frontMatter + "Other content\n" + Marker + "\n"));
-            var relativePath = agent == "codex" ? $"cg-{name}/SKILL.md" : $"cg-{name}.md";
+            var relativePath = target.UsesSkillLayout ? $"cg-{name}/SKILL.md" : $"cg-{name}.md";
             Assert.Equal(Path.GetFullPath(relativePath, target.CommandFolder), target.GetCommandPath(name));
         }
     }
