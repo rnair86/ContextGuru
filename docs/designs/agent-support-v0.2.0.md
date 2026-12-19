@@ -138,7 +138,7 @@ Inherited from `AGENTS.md`. Deltas only:
 
 ## Success Criteria
 
-1.  `contextguru install --agent antigravity|opencode|grok|muse` registers the `contextguru` MCP server, and writes command files only where Open Question 1 decides they are needed; `uninstall` removes exactly what install added and nothing else.
+1.  `contextguru install --agent antigravity|opencode|grok|muse` registers the `contextguru` MCP server, and writes command files only where Open Question 1 decides they are needed (Antigravity always writes its own skills under `~/.gemini/config/skills`, layout unverified, see Assumption 1); `uninstall` removes exactly what install added and nothing else.
 2.  For each of those agents, a handoff saved in it is returned by `get_context` from Claude Code, Codex or Cursor, and the reverse. Checked by hand on Windows once per agent, with the result recorded in `private/`.
 3.  Muse Code is registered through `muse mcp add`, and the four `cg-*` commands are available in it (they already are through `~/.agents/skills`).
 4.  `install --agent cursor|claude|codex` output and files are byte-identical to before this change (existing tests unchanged and passing).
