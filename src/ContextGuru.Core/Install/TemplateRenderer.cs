@@ -32,7 +32,7 @@ public static class TemplateRenderer
         var command = CommandDefinition.For(commandName);
         var template = ReadTemplate(command.Name);
         var address = string.Format(CultureInfo.InvariantCulture, target.ToolName, command.ToolName);
-        var tool = target.Agent == "codex" ? $"`{address}` on the `contextguru` MCP server" : $"`{address}`";
+        var tool = target.ToolName == "{0}" ? $"`{address}` on the `contextguru` MCP server" : $"`{address}`";
         var args = target.Agent == "claude" ? $"`{target.ArgsPlaceholder}`" : target.ArgsPlaceholder;
         var body = template[AgentTargets.ManagedMarker.Length..]
             .Replace(ToolPlaceholder, tool, StringComparison.Ordinal)

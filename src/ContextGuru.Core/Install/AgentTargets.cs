@@ -51,7 +51,7 @@ public static class AgentTargets
     public static IEnumerable<string> CommandNames => CommandDefinition.Names;
 
     /// <summary>Every agent name accepted by <see cref="For"/>. Add a name here and an arm there.</summary>
-    public static IReadOnlyList<string> Names { get; } = ["claude", "codex", "cursor"];
+    public static IReadOnlyList<string> Names { get; } = ["claude", "codex", "cursor", "antigravity"];
 
     public static AgentTarget For(string agent, string baseFolder) => agent switch
     {
@@ -62,6 +62,9 @@ public static class AgentTargets
             ManagedMarker, UsesSkillLayout: true),
         "cursor" => new(agent, Path.Combine(baseFolder, ".cursor", "mcp.json"), ConfigFormat.Json,
             Path.Combine(baseFolder, ".cursor", "commands"), ".md", "the text after the command name", "contextguru-{0}", ManagedMarker),
+        "antigravity" => new(agent, Path.Combine(baseFolder, ".gemini", "config", "mcp_config.json"), ConfigFormat.Json,
+            Path.Combine(baseFolder, ".gemini", "config", "skills"), ".md", "the text after the skill name", "{0}",
+            ManagedMarker, UsesSkillLayout: true),
         _ => throw new ArgumentException("Unknown agent.", nameof(agent)),
     };
 }

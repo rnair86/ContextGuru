@@ -20,11 +20,12 @@ public sealed class TemplateTests
     }
 
     [Theory]
-    [InlineData("claude", ".claude.json", ConfigFormat.Json, ".claude/commands", ".md", "$ARGUMENTS")]
-    [InlineData("codex", ".codex/config.toml", ConfigFormat.Toml, ".agents/skills", ".md", "the text after the skill name")]
-    [InlineData("cursor", ".cursor/mcp.json", ConfigFormat.Json, ".cursor/commands", ".md", "the text after the command name")]
+    [InlineData("claude", ".claude.json", ConfigFormat.Json, ".claude/commands", ".md", "$ARGUMENTS", false)]
+    [InlineData("codex", ".codex/config.toml", ConfigFormat.Toml, ".agents/skills", ".md", "the text after the skill name", true)]
+    [InlineData("cursor", ".cursor/mcp.json", ConfigFormat.Json, ".cursor/commands", ".md", "the text after the command name", false)]
+    [InlineData("antigravity", ".gemini/config/mcp_config.json", ConfigFormat.Json, ".gemini/config/skills", ".md", "the text after the skill name", true)]
     public void TargetUsesSpikeLocationsUnderBaseFolder(string agent, string configPath, ConfigFormat format,
-        string commandFolder, string extension, string args)
+        string commandFolder, string extension, string args, bool usesSkillLayout)
     {
         using var temp = new TempDir();
         var target = AgentTargets.For(agent, temp.Path);
@@ -37,6 +38,7 @@ public sealed class TemplateTests
         Assert.Equal(args, target.ArgsPlaceholder);
         Assert.False(string.IsNullOrWhiteSpace(target.ToolName));
         Assert.Equal(Marker, target.MarkerLine);
+        Assert.Equal(usesSkillLayout, target.UsesSkillLayout);
     }
 
     [Fact]
@@ -48,10 +50,11 @@ public sealed class TemplateTests
     }
 
     [Theory]
-    [InlineData("claude", "`mcp__contextguru__", "`", "`$ARGUMENTS`")]
-    [InlineData("codex", "`", "` on the `contextguru` MCP server", "the text after the skill name")]
-    [InlineData("cursor", "`contextguru-", "`", "the text after the command name")]
-    public void EmbeddedTemplatesRenderAllCommandsForTarget(string agent, string toolPrefix, string toolSuffix, string args)
+    [InlineData("claude", "`mcp__contextguru__", "`", "`$ARGUMENTS`", false)]
+    [InlineData("codex", "`", "` on the `contextguru` MCP server", "the text after the skill name", true)]
+    [InlineData("cursor", "`contextguru-", "`", "the text after the command name", false)]
+    [InlineData("antigravity", "`", "` on the `contextguru` MCP server", "the text after the skill name", true)]
+    public void EmbeddedTemplatesRenderAllCommandsForTarget(string agent, string toolPrefix, string toolSuffix, string args, bool usesSkillLayout)
     {
         using var temp = new TempDir();
         var target = AgentTargets.For(agent, temp.Path);
@@ -69,7 +72,7 @@ public sealed class TemplateTests
         foreach (var (name, body) in commands)
         {
             var rendered = TemplateRenderer.Render(name, target).ReplaceLineEndings("\n");
-            var frontMatter = agent == "codex"
+            var frontMatter = usesSkillLayout
                 ? $"---\nname: cg-{name}\ndescription: Run ContextGuru {name}.\n---\n"
                 : "";
 
@@ -77,7 +80,7 @@ public sealed class TemplateTests
             Assert.True(target.IsManagedCommand(rendered));
             Assert.True(target.IsManagedCommand(rendered.ReplaceLineEndings("\r\n")));
             Assert.False(target.IsManagedCommand(frontMatter + "Other content\n" + Marker + "\n"));
-            var relativePath = agent == "codex" ? $"cg-{name}/SKILL.md" : $"cg-{name}.md";
+            var relativePath = usesSkillLayout ? $"cg-{name}/SKILL.md" : $"cg-{name}.md";
             Assert.Equal(Path.GetFullPath(relativePath, target.CommandFolder), target.GetCommandPath(name));
         }
     }
