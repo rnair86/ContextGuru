@@ -57,8 +57,9 @@ public class OpenCodeInstallerTests
     };
 
     // Stub opencode for tests that must not reach a real one. Each call appends XDG_CONFIG_HOME, the current folder and the arguments
-    // to calls.txt next to it. When writeConfig is true, it writes the expected OpenCode v2 entry to %XDG_CONFIG_HOME%\opencode\opencode.json.
-    static string StubOpenCode(TempDir stubDir, int exitCode = 0, string stderr = "boom", bool writeConfig = true)
+    // to calls.txt next to it. When writeConfig is true, it writes configJson (defaulting to the expected OpenCode v2 entry) to %XDG_CONFIG_HOME%\opencode\opencode.json.
+    static string StubOpenCode(TempDir stubDir, int exitCode = 0, string stderr = "boom", bool writeConfig = true,
+        string configJson = """{"mcp":{"servers":{"contextguru":{"type":"local","command":["contextguru"]}}}}""")
     {
         string[] lines =
         [
@@ -69,7 +70,7 @@ public class OpenCodeInstallerTests
             "echo NOISE-OUT",
             .. stderr == "" ? (string[])[] : [$"echo {stderr} 1>&2"],
             .. writeConfig && exitCode == 0
-                ? new[] { """if not exist "%XDG_CONFIG_HOME%\opencode" mkdir "%XDG_CONFIG_HOME%\opencode" """, """>"%XDG_CONFIG_HOME%\opencode\opencode.json" echo {"mcp":{"servers":{"contextguru":{"type":"local","command":["contextguru"]}}}}""" }
+                ? new[] { """if not exist "%XDG_CONFIG_HOME%\opencode" mkdir "%XDG_CONFIG_HOME%\opencode" """, $""">"%XDG_CONFIG_HOME%\opencode\opencode.json" echo {configJson}""" }
                 : Array.Empty<string>(),
             $"exit /b {exitCode}",
         ];
@@ -139,6 +140,20 @@ public class OpenCodeInstallerTests
 
         var ex = Assert.Throws<InstallerException>(() =>
             NewOpenCodeInstaller(dir.Path, StubOpenCode(stub, writeConfig: false)).Install("opencode"));
+
+        Assert.Contains("opencode mcp add", ex.Message);
+        Assert.Empty(Directory.GetFileSystemEntries(dir.Path));
+    }
+
+    [Fact]
+    public void OpenCode_Install_CliExitsZeroWithWrongEntry_Throws_WritesNothing()
+    {
+        using var dir = new TempDir();
+        using var stub = new TempDir();
+        var wrong = """{"mcp":{"servers":{"contextguru":{"type":"local","command":["wrong"]}}}}""";
+
+        var ex = Assert.Throws<InstallerException>(() =>
+            NewOpenCodeInstaller(dir.Path, StubOpenCode(stub, configJson: wrong)).Install("opencode"));
 
         Assert.Contains("opencode mcp add", ex.Message);
         Assert.Empty(Directory.GetFileSystemEntries(dir.Path));

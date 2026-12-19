@@ -1,3 +1,5 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.Json.Nodes;
 using ContextGuru.Core.Install;
 
@@ -64,6 +66,20 @@ public sealed class OpenCodeConfigRegistrar : IAgentConfigRegistrar
         var tempRoot = Directory.CreateTempSubdirectory("cg-opencode-").FullName;
         try
         {
+            if (OperatingSystem.IsWindows())
+            {
+                var info = new DirectoryInfo(tempRoot);
+                var security = info.GetAccessControl();
+                security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+                security.AddAccessRule(new FileSystemAccessRule(
+                    WindowsIdentity.GetCurrent().User!,
+                    FileSystemRights.FullControl,
+                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                    PropagationFlags.None,
+                    AccessControlType.Allow));
+                info.SetAccessControl(security);
+            }
+
             var stagingXdg = Directory.CreateDirectory(Path.Combine(tempRoot, "xdg")).FullName;
             var stagingConfigDir = Directory.CreateDirectory(Path.Combine(stagingXdg, "opencode")).FullName;
             var stagingCwd = Directory.CreateDirectory(Path.Combine(tempRoot, "cwd")).FullName;
