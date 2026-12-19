@@ -50,6 +50,9 @@ public static class AgentTargets
 
     public static IEnumerable<string> CommandNames => CommandDefinition.Names;
 
+    /// <summary>Every agent name accepted by <see cref="For"/>. Add a name here and an arm there.</summary>
+    public static IReadOnlyList<string> Names { get; } = ["claude", "codex", "cursor"];
+
     public static AgentTarget For(string agent, string baseFolder) => agent switch
     {
         "claude" => new(agent, Path.Combine(baseFolder, ".claude.json"), ConfigFormat.Json,

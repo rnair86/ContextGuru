@@ -24,7 +24,7 @@ if (args is ["install" or "uninstall", ..])
 
 if (args.Length > 0)
 {
-    Console.Error.WriteLine("Usage: contextguru [--doctor | install|uninstall --agent claude|codex|cursor]");
+    Console.Error.WriteLine($"Usage: contextguru [--doctor | install|uninstall --agent {Installer.AgentChoices}]");
     return 2;
 }
 

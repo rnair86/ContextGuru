@@ -5,12 +5,15 @@ namespace ContextGuru.Install;
 
 public static class Installer
 {
-    const string Usage = "Usage: contextguru install|uninstall --agent claude|codex|cursor";
+    /// <summary>The agent part of the usage text, for example "claude|codex|cursor".</summary>
+    public static string AgentChoices { get; } = string.Join('|', AgentTargets.Names);
 
-    /// <summary>Runs "install|uninstall --agent claude|codex|cursor". Returns 0 on success, 2 for bad arguments, 1 for a failure.</summary>
+    static readonly string Usage = $"Usage: contextguru install|uninstall --agent {AgentChoices}";
+
+    /// <summary>Runs "install|uninstall --agent &lt;agent&gt;". Returns 0 on success, 2 for bad arguments, 1 for a failure.</summary>
     public static int Run(string[] args, string baseFolder, TextWriter output, TextWriter error)
     {
-        if (args is not [("install" or "uninstall") and var verb, "--agent", ("claude" or "codex" or "cursor") and var agent])
+        if (args is not [("install" or "uninstall") and var verb, "--agent", var agent] || !AgentTargets.Names.Contains(agent))
         {
             error.WriteLine(Usage);
             return 2;
