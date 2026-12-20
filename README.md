@@ -34,7 +34,7 @@ contextguru uninstall --agent claude
 
 `install` adds the MCP server entry and the four command files. Run it again after upgrading the tool. `uninstall` removes the `contextguru` server entry (whoever wrote it) and the marked command files, and leaves the database.
 
-Both commands copy an existing agent configuration to `<file>.bak` (then `.bak.1`, `.bak.2`) before they change it. For Codex they run `codex mcp add` and `codex mcp remove`, which rewrite every `[mcp_servers.*]` table in `~/.codex/config.toml` and can drop comments and keys they do not know. The backup keeps the original. Grok Build is registered the same way through `grok mcp add`. Muse Code and OpenCode run their CLI (`muse mcp add`, `opencode mcp add --global`) on a staged copy that is then swapped in, and OpenCode uninstall edits its `opencode.json` because it has no remove command. OpenCode installs are refused when `opencode.jsonc` exists.
+Both commands copy an existing agent configuration to `<file>.bak` (then `.bak.1`, `.bak.2`) before they change it. For Codex they run `codex mcp add` and `codex mcp remove`, which rewrite every `[mcp_servers.*]` table in `~/.codex/config.toml` and can drop comments and keys they do not know. The backup keeps the original. Grok Build is registered the same way through `grok mcp add`. Muse Code and OpenCode use their own CLI too (`muse mcp add`, `opencode mcp add --global`), and OpenCode uninstall edits its `opencode.json` because it has no remove command. OpenCode install and uninstall are refused when `opencode.jsonc` exists.
 
 ## Commands
 
