@@ -96,7 +96,11 @@ internal static class AgentCli
     internal static (int Code, string Stdout, string Stderr) Run(AgentCliSpec spec, string cliPath, string home, params string[] args) =>
         RunIn(spec, cliPath, home, home, args);
 
-    internal static (int Code, string Stdout, string Stderr) RunIn(AgentCliSpec spec, string cliPath, string home, string workingDirectory, params string[] args)
+    internal static (int Code, string Stdout, string Stderr) RunIn(AgentCliSpec spec, string cliPath, string home, string workingDirectory, params string[] args) =>
+        RunCore(spec, cliPath, home, workingDirectory, ProcessTimeout, MaxOutputChars, args);
+
+    internal static (int Code, string Stdout, string Stderr) RunCore(AgentCliSpec spec, string cliPath, string home, string workingDirectory,
+        TimeSpan timeout, int maxOutputChars, string[] args)
     {
         var info = new ProcessStartInfo(cliPath)
         {
@@ -125,43 +129,50 @@ internal static class AgentCli
         using (process)
         {
             process.StandardInput.Close();
-            using var cts = new CancellationTokenSource(ProcessTimeout);
+            using var cts = new CancellationTokenSource(timeout);
             try
             {
-                var stdout = ReadBoundedAsync(spec.Command, process.StandardOutput, cts.Token);
-                var stderr = ReadBoundedAsync(spec.Command, process.StandardError, cts.Token);
+                var stdout = ReadBoundedAsync(spec.Command, process.StandardOutput, maxOutputChars, cts.Token);
+                var stderr = ReadBoundedAsync(spec.Command, process.StandardError, maxOutputChars, cts.Token);
                 var waitTask = process.WaitForExitAsync(cts.Token);
-                Task.WhenAll(waitTask, stdout, stderr).GetAwaiter().GetResult();
+                var pending = new List<Task> { waitTask, stdout, stderr };
+                while (pending.Count > 0)
+                {
+                    var finished = Task.WhenAny(pending).GetAwaiter().GetResult();
+                    if (finished.IsFaulted || finished.IsCanceled)
+                    {
+                        finished.GetAwaiter().GetResult();
+                    }
+                    pending.Remove(finished);
+                }
                 return (process.ExitCode, stdout.GetAwaiter().GetResult(), stderr.GetAwaiter().GetResult());
             }
             catch (OperationCanceledException)
             {
-                try
-                {
-                    process.Kill(entireProcessTree: true);
-                }
-                catch (InvalidOperationException)
-                {
-                    // Process already exited while redirected streams stayed open.
-                }
+                TryKillTree(process);
                 throw new InstallerException($"Timed out waiting for {spec.Command}.");
             }
             catch (InstallerException)
             {
-                try
-                {
-                    process.Kill(entireProcessTree: true);
-                }
-                catch (InvalidOperationException)
-                {
-                    // Process already exited before termination.
-                }
+                TryKillTree(process);
                 throw;
             }
         }
     }
 
-    static async Task<string> ReadBoundedAsync(string command, StreamReader reader, CancellationToken ct)
+    static void TryKillTree(Process process)
+    {
+        try
+        {
+            process.Kill(entireProcessTree: true);
+        }
+        catch (InvalidOperationException)
+        {
+            // Process already exited while redirected streams stayed open or before termination.
+        }
+    }
+
+    static async Task<string> ReadBoundedAsync(string command, StreamReader reader, int maxOutputChars, CancellationToken ct)
     {
         var buffer = new char[4096];
         var result = new System.Text.StringBuilder();
@@ -172,9 +183,9 @@ internal static class AgentCli
             {
                 break;
             }
-            if (result.Length + read > MaxOutputChars)
+            if (result.Length + read > maxOutputChars)
             {
-                throw new InstallerException($"{command} produced more than {MaxOutputChars} characters of output.");
+                throw new InstallerException($"{command} produced more than {maxOutputChars} characters of output.");
             }
             result.Append(buffer, 0, read);
         }
