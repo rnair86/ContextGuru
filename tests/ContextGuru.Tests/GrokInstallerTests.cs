@@ -265,10 +265,8 @@ public class GrokInstallerTests
         var installer = NewGrokInstaller(dir.Path, RealGrokDir());
 
         installer.Install("grok");
-        var afterInstall = File.ReadAllText(target.ConfigPath);
-        Assert.Contains("[mcp_servers.other]", afterInstall);
-        Assert.Contains("command = \"other\"", afterInstall);
-        Assert.Contains("args = []", afterInstall);
+        var afterInstall = File.ReadAllText(target.ConfigPath).ReplaceLineEndings("\n");
+        Assert.Contains(initial, afterInstall);
         Assert.Contains("[mcp_servers.contextguru]", afterInstall);
         var installBackups = Backups(dir);
         Assert.Single(installBackups);
@@ -276,10 +274,8 @@ public class GrokInstallerTests
 
         var beforeUninstallBytes = File.ReadAllBytes(target.ConfigPath);
         installer.Uninstall("grok");
-        var afterRemove = File.ReadAllText(target.ConfigPath);
-        Assert.Contains("[mcp_servers.other]", afterRemove);
-        Assert.Contains("command = \"other\"", afterRemove);
-        Assert.Contains("args = []", afterRemove);
+        var afterRemove = File.ReadAllText(target.ConfigPath).ReplaceLineEndings("\n");
+        Assert.Contains(initial, afterRemove);
         Assert.DoesNotContain("[mcp_servers.contextguru]", afterRemove);
         var uninstallBackups = Backups(dir);
         Assert.Equal(2, uninstallBackups.Length);
@@ -288,7 +284,7 @@ public class GrokInstallerTests
         // Removing again when already absent must succeed without adding another backup.
         installer.Uninstall("grok");
         Assert.Equal(2, Backups(dir).Length);
-        Assert.Contains("command = \"other\"", File.ReadAllText(target.ConfigPath));
+        Assert.Contains(initial, File.ReadAllText(target.ConfigPath).ReplaceLineEndings("\n"));
     }
 
     [Fact]
@@ -319,16 +315,24 @@ public class GrokInstallerTests
         new AgentInstaller(dir.Path).Install("claude");
         var claudeBytes = File.ReadAllBytes(claudeTarget.ConfigPath);
 
+        var spec = new AgentCliSpec("grok", "Grok Build CLI", ["grok.exe"], "GROK_HOME");
+        Directory.CreateDirectory(grokHome);
+        var (beforeCode, beforeStdout, _) = AgentCli.Run(spec, grokExe, grokHome, "mcp", "list");
+        Assert.Equal(0, beforeCode);
+        Assert.DoesNotContain("contextguru", beforeStdout, StringComparison.Ordinal);
+
         var grokInstaller = NewGrokInstaller(dir.Path, RealGrokDir());
         grokInstaller.Install("grok");
         Assert.Equal(claudeBytes, File.ReadAllBytes(claudeTarget.ConfigPath));
-        var (listCode, listStdout, _) = AgentCli.Run(
-            new AgentCliSpec("grok", "Grok Build CLI", ["grok.exe"], "GROK_HOME"), grokExe, grokHome, "mcp", "list");
+        var (listCode, listStdout, _) = AgentCli.Run(spec, grokExe, grokHome, "mcp", "list");
         Assert.Equal(0, listCode);
         Assert.Single(listStdout.Split('\n', StringSplitOptions.RemoveEmptyEntries), l => l.Contains("contextguru", StringComparison.Ordinal));
 
         grokInstaller.Uninstall("grok");
         Assert.Equal(claudeBytes, File.ReadAllBytes(claudeTarget.ConfigPath));
+        var (afterCode, afterStdout, _) = AgentCli.Run(spec, grokExe, grokHome, "mcp", "list");
+        Assert.Equal(0, afterCode);
+        Assert.DoesNotContain("contextguru", afterStdout, StringComparison.Ordinal);
     }
 
     [Fact]

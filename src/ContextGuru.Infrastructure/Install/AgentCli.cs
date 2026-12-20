@@ -125,33 +125,58 @@ internal static class AgentCli
         using (process)
         {
             process.StandardInput.Close();
-            var stdout = ReadBoundedAsync(process.StandardOutput);
-            var stderr = ReadBoundedAsync(process.StandardError);
-            if (!process.WaitForExit((int)ProcessTimeout.TotalMilliseconds))
+            using var cts = new CancellationTokenSource(ProcessTimeout);
+            try
             {
-                process.Kill(entireProcessTree: true);
+                var stdout = ReadBoundedAsync(spec.Command, process.StandardOutput, cts.Token);
+                var stderr = ReadBoundedAsync(spec.Command, process.StandardError, cts.Token);
+                var waitTask = process.WaitForExitAsync(cts.Token);
+                Task.WhenAll(waitTask, stdout, stderr).GetAwaiter().GetResult();
+                return (process.ExitCode, stdout.GetAwaiter().GetResult(), stderr.GetAwaiter().GetResult());
+            }
+            catch (OperationCanceledException)
+            {
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch (InvalidOperationException)
+                {
+                    // Process already exited while redirected streams stayed open.
+                }
                 throw new InstallerException($"Timed out waiting for {spec.Command}.");
             }
-            return (process.ExitCode, stdout.GetAwaiter().GetResult(), stderr.GetAwaiter().GetResult());
+            catch (InstallerException)
+            {
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch (InvalidOperationException)
+                {
+                    // Process already exited before termination.
+                }
+                throw;
+            }
         }
     }
 
-    static async Task<string> ReadBoundedAsync(StreamReader reader)
+    static async Task<string> ReadBoundedAsync(string command, StreamReader reader, CancellationToken ct)
     {
         var buffer = new char[4096];
         var result = new System.Text.StringBuilder();
         while (true)
         {
-            var read = await reader.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false);
+            var read = await reader.ReadAsync(buffer.AsMemory(0, buffer.Length), ct).ConfigureAwait(false);
             if (read == 0)
             {
                 break;
             }
-            var remaining = MaxOutputChars - result.Length;
-            if (remaining > 0)
+            if (result.Length + read > MaxOutputChars)
             {
-                result.Append(buffer, 0, Math.Min(read, remaining));
+                throw new InstallerException($"{command} produced more than {MaxOutputChars} characters of output.");
             }
+            result.Append(buffer, 0, read);
         }
         return result.ToString();
     }
