@@ -10,7 +10,7 @@ It is a .NET tool (`contextguru`) that talks to the agent over stdio. The databa
 - .NET 10 SDK
 - PowerShell 7.4 or newer
 - The .NET tools folder (`%USERPROFILE%\.dotnet\tools`) on PATH, so agents and `install.ps1` find `contextguru`
-- The agent's own CLI on PATH for `--agent codex`, `opencode`, `grok` and `muse` (`codex`, `opencode`, `grok`, `muse`). `claude`, `cursor` and `antigravity` need no CLI. The tests that `local/build.ps1` runs also need `codex`
+- The agent's own CLI on PATH to install `--agent codex`, `opencode`, `grok` or `muse` (`codex`, `opencode`, `grok`, `muse`). `claude`, `cursor` and `antigravity` need no CLI. The tests that `local/build.ps1` runs also need `codex`
 
 ## Build and install
 
@@ -34,7 +34,7 @@ contextguru uninstall --agent claude
 
 `install` adds the MCP server entry and the four command files. Run it again after upgrading the tool. `uninstall` removes the `contextguru` server entry (whoever wrote it) and the marked command files, and leaves the database.
 
-Both commands copy an existing agent configuration to `<file>.bak` (then `.bak.1`, `.bak.2`) before they change it. For Codex they run `codex mcp add` and `codex mcp remove`, which rewrite every `[mcp_servers.*]` table in `~/.codex/config.toml` and can drop comments and keys they do not know. The backup keeps the original. Grok Build and Muse Code are registered the same way through their own CLIs, and OpenCode through `opencode mcp add` (uninstall edits its `opencode.json`, which has no remove command). OpenCode installs are refused when `opencode.jsonc` exists.
+Both commands copy an existing agent configuration to `<file>.bak` (then `.bak.1`, `.bak.2`) before they change it. For Codex they run `codex mcp add` and `codex mcp remove`, which rewrite every `[mcp_servers.*]` table in `~/.codex/config.toml` and can drop comments and keys they do not know. The backup keeps the original. Grok Build is registered the same way through `grok mcp add`. Muse Code and OpenCode run their CLI (`muse mcp add`, `opencode mcp add --global`) on a staged copy that is then swapped in, and OpenCode uninstall edits its `opencode.json` because it has no remove command. OpenCode installs are refused when `opencode.jsonc` exists.
 
 ## Commands
 

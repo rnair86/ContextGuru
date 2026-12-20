@@ -8,7 +8,7 @@
 
 ## Overview
 
-ContextGuru is a local MCP server, written in C# on .NET, that stores short work handoffs in a local SQLite file. A developer saves a handoff from one coding agent and reads it back later in the same agent or a different one. The target agents are Claude Code, Codex and Cursor. Each agent starts its own copy of the server over stdio, and all copies share one database file.
+ContextGuru is a local MCP server, written in C# on .NET, that stores short work handoffs in a local SQLite file. A developer saves a handoff from one coding agent and reads it back later in the same agent or a different one. The target agents are Claude Code, Codex, Cursor and, since 0.2.0, Antigravity, OpenCode, Grok Build and Muse Code. Each agent starts its own copy of the server over stdio, and all copies share one database file.
 
 The server exposes four tools: save, get, list and remove. Each agent gets a small command file that calls those tools: `/cg-save-context [name]`, `/cg-get-context [name]`, `/cg-list-contexts` and `/cg-remove-context {name}`. In these names, `[name]` is optional and `{name}` is required.
 
@@ -260,7 +260,7 @@ The server logs through `Microsoft.Extensions.Logging` at Information level, and
 *   **Backups**: a file or configuration that the installer did not create is copied to `<file>.bak` first. If that exists, it uses `<file>.bak.1`, `.bak.2` and so on, and never overwrites a backup, with one accepted exception: two installs at the same moment can pick the same name, and the second then overwrites the first backup. For Codex, the backup is made before `add` or `remove` and deleted again if the configuration did not change.
 *   **Upgrade and uninstall**: upgrading the tool means running `install` again, which rewrites the command files. Uninstall removes only the marked files and the `contextguru` entry, and leaves the database.
 *   **Placeholders**: `{{tool}}` is the tool name as that agent addresses it, `{{args}}` is the agent's argument placeholder, and `{{agent}}` is the `--agent` name (for example `claude`, `codex` or `cursor`), sent as `agent`. The spike may add to this list.
-*   **Locations**: the exact file locations, names and argument syntax per agent are an Open Question until the spike is done. The per-agent results for the four agents added in 0.2.0 are in `docs/designs/agent-support-v0.2.0.md` and are implemented in `AgentTargets`.
+*   **Locations**: the exact file locations, names and argument syntax per agent were an Open Question until the spike was done and are now answered. The per-agent results for the four agents added in 0.2.0 are in `docs/designs/agent-support-v0.2.0.md` and are implemented in `AgentTargets`.
 *   **Agents added in 0.2.0** (details in `docs/designs/agent-support-v0.2.0.md`): `antigravity` uses the JSON registrar on `~/.gemini/config/mcp_config.json` and writes skills under `~/.gemini/config/skills`. `opencode`, `grok` and `muse` are registered through their own CLIs (`opencode mcp add --global`, `grok mcp add`, `muse mcp add`) and write command files or skills into their own folders. OpenCode has no remove command, so uninstall edits its JSON. `AgentInstaller` selects the registrar by agent name.
 
 The template texts are:

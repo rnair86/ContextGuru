@@ -54,7 +54,7 @@ xUnit v2 (`xunit` 2.9.3) in `tests/ContextGuru.Tests` (325 tests). `TempDir` giv
 - `docs/designs/contextguru.md`: the design and 34-item implementation plan (phases 0 to 5)
 - `private/`: gitignored local notes (spike, acceptance, plan, reviews), not published
 - `src/ContextGuru.Core`: class library with zero NuGet packages (`Models/`, `Template/HandoffTemplate.cs`, `Projects/` with `ProjectKey` and `IProjectResolver`, `Storage/` seams `IContextStore`/`IStartupMigration`/`IDatabaseDiagnostics`, `Operations/` deep modules `ContextOperations` and `DiagnosticsRunner`, `Install/` pure targets, contracts, template renderer and embedded command templates)
-- `src/ContextGuru.Infrastructure`: class library referencing `ContextGuru.Core` and `Microsoft.Data.Sqlite` (`Storage/` SQLite store, migrations, startup migration and diagnostics; `Projects/FileSystemProjectResolver.cs`; `Install/` atomic file writer, JSON and Codex CLI registrars, `AgentCli` shared CLI helpers, `AgentInstaller`)
+- `src/ContextGuru.Infrastructure`: class library referencing `ContextGuru.Core` and `Microsoft.Data.Sqlite` (`Storage/` SQLite store, migrations, startup migration and diagnostics; `Projects/FileSystemProjectResolver.cs`; `Install/` atomic file writer, JSON registrar (claude, cursor, antigravity), CLI registrars (Codex, OpenCode, Grok, Muse), `StrictJsonConfig`, `AgentCli` shared CLI helpers, `AgentInstaller`)
 - `src/ContextGuru`: thin console host packaged as a `dotnet tool` (`Program.cs`, `Doctor.cs`, `Tools/` thin MCP adapter and wire records, `Install/Installer.cs` CLI runner)
 - `tests/ContextGuru.Tests`: xUnit tests plus `TempDir`, `FixedTimeProvider` and `ServerProcess`/`ServerSession` helpers
 - `local/`: `build.ps1` and `install.ps1` (Windows)
@@ -87,9 +87,10 @@ Confirmed by the spike (notes in `private/spike.md`, not in the repo):
 
 - `BeginTransaction()` takes the write lock at BEGIN. The wait on a held lock is roughly the larger of `Default Timeout` and `busy_timeout`, not the smaller. Both are set to 5 s and a test must still prove the write lock.
 - A fresh SQLite connection has `busy_timeout` 0, so set the pragma on every connection.
-- Only Claude Code supports MCP roots. Codex and Cursor start the server in the project folder, so `projectPath` and the working folder cover them.
+- Only Claude Code supports MCP roots. Codex and Cursor start the server in the project folder, so `projectPath` and the working folder cover them. MCP roots support is unverified for Antigravity, OpenCode, Grok and Muse, so they rely on the same fallback.
 - Codex commands are skills (`.agents/skills/<name>/SKILL.md`, run as `$<name>`), not `/name` prompts. Cursor and Claude Code use `/name` command files. Codex and Cursor have no argument placeholder, so a command body must say exactly what to pass to the tool.
 - `AgentInstaller` picks the registrar by agent name (`IAgentConfigRegistrar.Agents`), and a name claimed by two registrars throws. CLI-driven registrars (Codex, OpenCode, Grok, Muse) share `AgentCli` for finding and running the agent CLI with a bounded deadline and output cap. Antigravity uses the JSON registrar (`~/.gemini/config/mcp_config.json`).
+- OpenCode v2 has no `mcp remove`, accepts `//` comments in `opencode.json` and rewrites a malformed file while exiting 0, so install and uninstall refuse `opencode.jsonc` and parse `opencode.json` strictly. `muse mcp get` rejects `--user`. Grok may not be on PATH (the installer does not guess `~/.grok/bin`), so the CLI must be found by `AgentCli.Find`.
 - Codex MCP config is TOML (`~/.codex/config.toml`). No TOML package is needed: the installer runs `codex mcp add` and `codex mcp remove` with `CODEX_HOME` set to the target config folder (Task 13). Never run codex in tests without it.
 
 Learned while building Tasks 2 and 3:
