@@ -105,10 +105,27 @@ public class MuseInstallerTests
         info.Environment["HOME"] = userHome;
         using var process = Process.Start(info)!;
         process.StandardInput.Close();
-        var stdout = process.StandardOutput.ReadToEnd();
-        var stderr = process.StandardError.ReadToEnd();
-        process.WaitForExit();
-        return (process.ExitCode, stdout, stderr);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try
+        {
+            var stdoutTask = process.StandardOutput.ReadToEndAsync(cts.Token);
+            var stderrTask = process.StandardError.ReadToEndAsync(cts.Token);
+            var waitTask = process.WaitForExitAsync(cts.Token);
+            Task.WhenAll(stdoutTask, stderrTask, waitTask).GetAwaiter().GetResult();
+            return (process.ExitCode, stdoutTask.GetAwaiter().GetResult(), stderrTask.GetAwaiter().GetResult());
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException)
+            {
+                // Process already exited before termination.
+            }
+            throw new TimeoutException($"Timed out waiting for {museCmd}.");
+        }
     }
 
     [Fact]
@@ -272,6 +289,9 @@ public class MuseInstallerTests
     [InlineData("""{"type":"unknown_transport"}""")]
     [InlineData("""{"type":"http"}""")]
     [InlineData("""{"type":"http","url":""}""")]
+    [InlineData("""{"type":"http","url":"https://example.com","enabled":"yes"}""")]
+    [InlineData("""{"type":"http","url":"https://example.com","required":"yes"}""")]
+    [InlineData("""{"type":"stdio","command":"contextguru","args":[],"env":{},"enabled":true,"required":"yes","source":"user"}""")]
     [InlineData("""{"type":"stdio","command":"contextguru"}""")]
     [InlineData("""{"type":"stdio","command":"contextguru","args":[],"env":{},"enabled":"yes","source":"user"}""")]
     public void Muse_Install_WhenGetReturnsUnreadableOutput_ThrowsWithoutCallingAdd(string getJson)
@@ -512,18 +532,22 @@ public class MuseInstallerTests
         var xdgHome = Path.GetDirectoryName(museDir)!;
         var museCmd = Path.Combine(RealMuseDir(), "muse.cmd");
         var sharedSkill = Path.Combine(dir.Path, ".agents", "skills", "cg-save-context", "SKILL.md");
+        var codexSkill = Path.Combine(dir.Path, ".codex", "skills", "cg-save-context", "SKILL.md");
         const string sharedContent = "---\nname: cg-save-context\ndescription: Isolated shared Codex skill.\n---\nshared body\n";
+        const string codexContent = "---\nname: cg-save-context\ndescription: Isolated Codex home skill.\n---\ncodex body\n";
 
         var installer = NewMuseInstaller(dir.Path, RealMuseDir());
         if (sharedFirst)
         {
             Write(sharedSkill, sharedContent);
+            Write(codexSkill, codexContent);
             installer.Install("muse");
         }
         else
         {
             installer.Install("muse");
             Write(sharedSkill, sharedContent);
+            Write(codexSkill, codexContent);
         }
 
         var (code, stdout, _) = RunMuseWithIsolatedHome(museCmd, xdgHome, dir.Path, museDir, "skills", "inspect", "cg-save-context", "--json");
@@ -534,6 +558,7 @@ public class MuseInstallerTests
 
         installer.Uninstall("muse");
         Assert.Equal(sharedContent, File.ReadAllText(sharedSkill));
+        Assert.Equal(codexContent, File.ReadAllText(codexSkill));
 
         var (afterCode, afterStdout, _) = RunMuseWithIsolatedHome(museCmd, xdgHome, dir.Path, museDir, "skills", "inspect", "cg-save-context", "--json");
         Assert.Equal(0, afterCode);

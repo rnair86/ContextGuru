@@ -32,7 +32,7 @@ public sealed class MuseCliConfigRegistrar : IAgentConfigRegistrar
     {
         var musePath = FindMuse();
         var configPath = AtomicFileWriter.ResolveLink(target.ConfigPath);
-        var museDir = Path.GetDirectoryName(configPath)!;
+        var museDir = Path.GetDirectoryName(target.ConfigPath)!;
         var xdgHome = Path.GetDirectoryName(museDir)!;
         Directory.CreateDirectory(museDir);
 
@@ -73,7 +73,7 @@ public sealed class MuseCliConfigRegistrar : IAgentConfigRegistrar
         }
 
         var musePath = FindMuse();
-        var museDir = Path.GetDirectoryName(configPath)!;
+        var museDir = Path.GetDirectoryName(target.ConfigPath)!;
         var xdgHome = Path.GetDirectoryName(museDir)!;
         AgentCli.RunWithBackup(configPath, () =>
             AgentCli.RunCheckedIn(Cli, musePath, xdgHome, museDir, "mcp", "remove", ServerName, "--user"));
@@ -158,7 +158,14 @@ public sealed class MuseCliConfigRegistrar : IAgentConfigRegistrar
             }
             if (type is "http" or "streamable-http" or "streamable_http" or "sse")
             {
-                return AsString(obj["url"]) is { Length: > 0 } ? ServerState.Different : throw Unreadable();
+                if (AsString(obj["url"]) is not { Length: > 0 }
+                    || (obj["enabled"] is not null && (obj["enabled"] is not JsonValue httpEnabled || !httpEnabled.TryGetValue(out bool _)))
+                    || (obj["source"] is not null && AsString(obj["source"]) is null)
+                    || (obj["required"] is not null && (obj["required"] is not JsonValue httpReq || !httpReq.TryGetValue(out bool _))))
+                {
+                    throw Unreadable();
+                }
+                return ServerState.Different;
             }
             if (type != "stdio")
             {
@@ -173,7 +180,14 @@ public sealed class MuseCliConfigRegistrar : IAgentConfigRegistrar
             {
                 throw Unreadable();
             }
-            var required = obj["required"] is JsonValue requiredValue && requiredValue.TryGetValue(out bool isRequired) && isRequired;
+            var required = false;
+            if (obj["required"] is not null)
+            {
+                if (obj["required"] is not JsonValue requiredValue || !requiredValue.TryGetValue(out required))
+                {
+                    throw Unreadable();
+                }
+            }
             var hasOverrides = obj["cwd"] is not null
                 || obj["enabled_tools"] is not null
                 || obj["disabled_tools"] is not null
