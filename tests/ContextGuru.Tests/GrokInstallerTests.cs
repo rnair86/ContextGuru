@@ -209,6 +209,20 @@ public class GrokInstallerTests
     }
 
     [Fact]
+    public void Grok_Uninstall_CliFailureWithoutStderr_ReportsCallAndExitCode()
+    {
+        using var dir = new TempDir();
+        using var stub = new TempDir();
+        var target = Target(dir);
+        Write(target.ConfigPath, "[mcp_servers.contextguru]\n");
+
+        var ex = Assert.Throws<InstallerException>(() =>
+            NewGrokInstaller(dir.Path, StubGrok(stub, exitCode: 4, stderr: "", writeConfig: false)).Uninstall("grok"));
+
+        Assert.Equal("grok mcp remove failed with exit code 4.", ex.Message);
+    }
+
+    [Fact]
     public void Grok_CliRunner_UninstallWithoutConfig_ExitsZero()
     {
         using var dir = new TempDir();

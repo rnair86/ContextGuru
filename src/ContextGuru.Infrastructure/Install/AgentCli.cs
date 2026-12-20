@@ -5,7 +5,7 @@ using ContextGuru.Core.Install;
 namespace ContextGuru.Infrastructure.Install;
 
 /// <summary>How to find and run one agent CLI: its command name, product name, Windows file names and home-folder variable.</summary>
-internal sealed record AgentCliSpec(string Command, string DisplayName, IReadOnlyList<string> WindowsFileNames, string HomeVariable);
+internal sealed record AgentCliSpec(string Command, string DisplayName, IReadOnlyList<string> WindowsFileNames, string HomeVariable, string? InstallHint = null);
 
 /// <summary>Process helpers shared by the registrars that drive an agent's own CLI.</summary>
 internal static class AgentCli
@@ -26,7 +26,9 @@ internal static class AgentCli
                 }
             }
         }
-        throw new InstallerException($"Could not find {spec.Command} on the PATH. Install the {spec.DisplayName} and try again.");
+        throw new InstallerException(spec.InstallHint is { } hint
+            ? $"Could not find {spec.Command} on the PATH. {hint}"
+            : $"Could not find {spec.Command} on the PATH. Install the {spec.DisplayName} and try again.");
     }
 
     // The CLI rewrites the config itself. Take a backup first and drop it if the config equals it afterwards (a no-op or a failed run).
@@ -60,10 +62,13 @@ internal static class AgentCli
         var (code, _, stderr) = RunIn(spec, cliPath, home, workingDirectory, args);
         if (code != 0)
         {
-            // The CLI normally explains itself on stderr. Without it, name the call and the exit code.
-            throw new InstallerException(stderr.Trim() is { Length: > 0 } message ? message : $"{string.Join(' ', args.Take(2).Prepend(spec.Command))} failed with exit code {code}.");
+            throw new InstallerException(FailureMessage(spec, args, code, stderr));
         }
     }
+
+    // The CLI normally explains itself on stderr. Without it, name the call and the exit code.
+    internal static string FailureMessage(AgentCliSpec spec, string[] args, int code, string stderr) =>
+        stderr.Trim() is { Length: > 0 } message ? message : $"{string.Join(' ', args.Take(2).Prepend(spec.Command))} failed with exit code {code}.";
 
     // Both streams are captured, so nothing from the CLI reaches our stdout.
     // Arguments must be literals we control: a .cmd shim runs through cmd.exe, which does not escape its metacharacters.

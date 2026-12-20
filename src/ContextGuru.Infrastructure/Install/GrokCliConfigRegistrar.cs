@@ -6,9 +6,10 @@ namespace ContextGuru.Infrastructure.Install;
 public sealed class GrokCliConfigRegistrar : IAgentConfigRegistrar
 {
     const string ServerName = "contextguru";
-    const string MissingServerMessage = "No MCP server named 'contextguru' in user or project config";
+    const string MissingServerMessage = $"No MCP server named '{ServerName}' in user or project config";
 
-    static readonly AgentCliSpec Cli = new("grok", "Grok Build CLI", ["grok.exe", "grok.cmd"], "GROK_HOME");
+    static readonly AgentCliSpec Cli = new("grok", "Grok Build CLI", ["grok.exe", "grok.cmd"], "GROK_HOME",
+        "Install the Grok Build CLI and add its bin folder to the PATH.");
 
     // Test hook: the value searched for grok instead of the PATH environment variable.
     internal string? GrokSearchPath { get; init; }
@@ -37,24 +38,15 @@ public sealed class GrokCliConfigRegistrar : IAgentConfigRegistrar
         var home = Path.GetDirectoryName(target.ConfigPath)!;
         AgentCli.RunWithBackup(target.ConfigPath, () =>
         {
-            var (code, _, stderr) = AgentCli.Run(Cli, grokPath, home, "mcp", "remove", ServerName);
-            if (code == 0 || (code == 1 && stderr.Contains(MissingServerMessage, StringComparison.Ordinal)))
+            string[] args = ["mcp", "remove", ServerName];
+            var (code, _, stderr) = AgentCli.Run(Cli, grokPath, home, args);
+            if (code == 0 || (code == 1 && string.Equals(stderr.Trim(), MissingServerMessage, StringComparison.Ordinal)))
             {
                 return;
             }
-            throw new InstallerException(stderr.Trim() is { Length: > 0 } message ? message : $"{Cli.Command} mcp remove failed with exit code {code}.");
+            throw new InstallerException(AgentCli.FailureMessage(Cli, args, code, stderr));
         });
     }
 
-    string FindGrok()
-    {
-        try
-        {
-            return AgentCli.Find(Cli, GrokSearchPath ?? Environment.GetEnvironmentVariable("PATH"));
-        }
-        catch (InstallerException)
-        {
-            throw new InstallerException("Could not find grok on the PATH. Install the Grok Build CLI and add its bin folder to the PATH.");
-        }
-    }
+    string FindGrok() => AgentCli.Find(Cli, GrokSearchPath ?? Environment.GetEnvironmentVariable("PATH"));
 }

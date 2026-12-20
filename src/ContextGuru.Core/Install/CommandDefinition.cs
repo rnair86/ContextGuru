@@ -2,13 +2,13 @@ namespace ContextGuru.Core.Install;
 
 internal sealed record CommandDefinition(string Name, string ToolName, string? ArgumentHint = null)
 {
-    private static readonly Dictionary<string, (string ToolName, string? ArgumentHint)> Definitions = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, CommandDefinition> Definitions = new CommandDefinition[]
     {
-        ["save-context"] = ("save_context", "[name]"),
-        ["get-context"] = ("get_context", "[name]"),
-        ["list-contexts"] = ("list_contexts", null),
-        ["remove-context"] = ("remove_context", "<name>"),
-    };
+        new("save-context", "save_context", "[name]"),
+        new("get-context", "get_context", "[name]"),
+        new("list-contexts", "list_contexts"),
+        new("remove-context", "remove_context", "<name>"),
+    }.ToDictionary(definition => definition.Name, StringComparer.Ordinal);
 
     public string InstalledName => "cg-" + Name;
 
@@ -16,6 +16,6 @@ internal sealed record CommandDefinition(string Name, string ToolName, string? A
 
     public static CommandDefinition For(string commandName) =>
         Definitions.TryGetValue(commandName, out var definition)
-            ? new(commandName, definition.ToolName, definition.ArgumentHint)
+            ? definition
             : throw new ArgumentException("Unknown command.", nameof(commandName));
 }

@@ -7,7 +7,7 @@ public enum ConfigFormat
 }
 
 public sealed record AgentTarget(string Agent, string ConfigPath, ConfigFormat ConfigFormat, string CommandFolder,
-    string FileExtension, string ArgsPlaceholder, string ToolName, string MarkerLine, bool UsesSkillLayout = false)
+    string FileExtension, string ArgsPlaceholder, string ToolName, string MarkerLine, bool UsesSkillLayout = false, bool IncludeInvocationHints = false)
 {
     public string GetCommandPath(string commandName)
     {
@@ -69,7 +69,7 @@ public static class AgentTargets
             Path.Combine(baseFolder, ".config", "opencode", "commands"), ".md", "$ARGUMENTS", "contextguru_{0}", ManagedMarker),
         "grok" => new(agent, Path.Combine(baseFolder, ".grok", "config.toml"), ConfigFormat.Toml,
             Path.Combine(baseFolder, ".grok", "skills"), ".md", "$ARGUMENTS", "contextguru__{0}",
-            ManagedMarker, UsesSkillLayout: true),
+            ManagedMarker, UsesSkillLayout: true, IncludeInvocationHints: true),
         _ => throw new ArgumentException("Unknown agent.", nameof(agent)),
     };
 }

@@ -42,12 +42,10 @@ public static class TemplateRenderer
 
         if (target.UsesSkillLayout)
         {
-            var frontMatter = target.Agent == "grok"
-                ? $"---\nname: {command.InstalledName}\ndescription: Run ContextGuru {command.Name}.\nuser-invocable: true\n"
-                    + (command.ArgumentHint is { } hint ? $"argument-hint: \"{hint}\"\n" : "")
-                    + "---\n"
-                : $"---\nname: {command.InstalledName}\ndescription: Run ContextGuru {command.Name}.\n---\n";
-            return frontMatter + rendered.ReplaceLineEndings("\n");
+            var hints = target.IncludeInvocationHints
+                ? "user-invocable: true\n" + (command.ArgumentHint is { } hint ? $"argument-hint: \"{hint}\"\n" : "")
+                : "";
+            return $"---\nname: {command.InstalledName}\ndescription: Run ContextGuru {command.Name}.\n{hints}---\n" + rendered.ReplaceLineEndings("\n");
         }
 
         return rendered;
