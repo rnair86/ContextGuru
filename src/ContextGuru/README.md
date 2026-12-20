@@ -6,7 +6,7 @@ Thin console host and `dotnet tool` (`contextguru`, packaged via `ContextGuru.cs
 ## Interface
 - CLI entry point (`[Program.cs:Top-level statements]`):
   - `contextguru --doctor`: Resolves database path from `CONTEXTGURU_DB` (or default) and runs `Doctor.Run`.
-  - `contextguru install|uninstall --agent claude|codex|cursor`: Delegates to `Installer.Run` against `Environment.SpecialFolder.UserProfile`.
+  - `contextguru install|uninstall --agent claude|codex|cursor|antigravity|opencode|grok|muse`: Delegates to `Installer.Run` against `Environment.SpecialFolder.UserProfile`.
   - `contextguru` (no arguments): Starts the MCP stdio host registering `ContextTools`, `IProjectResolver`, `IContextStore`, `IStartupMigration`, and `ContextOperations`.
   - Any other arguments write usage to `Console.Error` and return exit code `2`.
 - `Doctor` (`[Doctor.cs:Doctor]`): Formats `DiagnosticsReport` from `ContextGuru.Core.Operations.DiagnosticsRunner` into the 8-line `--doctor` output and returns `0` if healthy, `1` otherwise.

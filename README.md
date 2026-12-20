@@ -1,6 +1,6 @@
 # ContextGuru
 
-A local MCP server that stores short coding-agent handoffs in a shared SQLite file. Save a handoff in Claude Code, Codex or Cursor and read it back in any of them.
+A local MCP server that stores short coding-agent handoffs in a shared SQLite file. Save a handoff in Claude Code, Codex, Cursor, Antigravity, OpenCode, Grok Build or Muse Code and read it back in any of them.
 
 It is a .NET tool (`contextguru`) that talks to the agent over stdio. The database stays on your machine. The agent may send a handoff to its model.
 
@@ -10,7 +10,7 @@ It is a .NET tool (`contextguru`) that talks to the agent over stdio. The databa
 - .NET 10 SDK
 - PowerShell 7.4 or newer
 - The .NET tools folder (`%USERPROFILE%\.dotnet\tools`) on PATH, so agents and `install.ps1` find `contextguru`
-- Codex CLI (`codex`), for `--agent codex` and for the tests that `local/build.ps1` runs
+- The agent's own CLI on PATH for `--agent codex`, `opencode`, `grok` and `muse` (`codex`, `opencode`, `grok`, `muse`). `claude`, `cursor` and `antigravity` need no CLI. The tests that `local/build.ps1` runs also need `codex`
 
 ## Build and install
 
@@ -25,7 +25,7 @@ Before upgrading, close the agents that use ContextGuru. If a running server hol
 
 ## Register with an agent
 
-The agent is `claude`, `codex` or `cursor`.
+The agent is `claude`, `codex`, `cursor`, `antigravity`, `opencode`, `grok` or `muse`.
 
 ```powershell
 contextguru install --agent claude
@@ -34,16 +34,18 @@ contextguru uninstall --agent claude
 
 `install` adds the MCP server entry and the four command files. Run it again after upgrading the tool. `uninstall` removes the `contextguru` server entry (whoever wrote it) and the marked command files, and leaves the database.
 
-Both commands copy an existing agent configuration to `<file>.bak` (then `.bak.1`, `.bak.2`) before they change it. For Codex they run `codex mcp add` and `codex mcp remove`, which rewrite every `[mcp_servers.*]` table in `~/.codex/config.toml` and can drop comments and keys they do not know. The backup keeps the original.
+Both commands copy an existing agent configuration to `<file>.bak` (then `.bak.1`, `.bak.2`) before they change it. For Codex they run `codex mcp add` and `codex mcp remove`, which rewrite every `[mcp_servers.*]` table in `~/.codex/config.toml` and can drop comments and keys they do not know. The backup keeps the original. Grok Build and Muse Code are registered the same way through their own CLIs, and OpenCode through `opencode mcp add` (uninstall edits its `opencode.json`, which has no remove command). OpenCode installs are refused when `opencode.jsonc` exists.
 
 ## Commands
 
-| Action | Claude Code and Cursor | Codex |
+| Action | Claude Code, Cursor and OpenCode | Codex |
 | :--- | :--- | :--- |
 | Save a handoff | `/cg-save-context [name]` | `$cg-save-context [name]` |
 | Read a handoff | `/cg-get-context [name]` | `$cg-get-context [name]` |
 | List handoffs | `/cg-list-contexts` | `$cg-list-contexts` |
 | Remove a handoff | `/cg-remove-context {name}` | `$cg-remove-context {name}` |
+
+Antigravity, Grok Build and Muse Code get the same four `cg-*` commands as skills in their own skills folders. Exact invocation syntax in those three has not been hand-checked, so see each agent's skill list.
 
 Handoffs belong to a project: the nearest git repository above the folder the agent was started in, or that folder if there is none.
 

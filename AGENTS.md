@@ -22,7 +22,7 @@ How to format replies. The reader works in a terminal and finds dense walls of t
 
 <!-- agents-md:begin id=overview -->
 ## Overview
-ContextGuru is a local MCP server (C#, .NET 10, stdio) that stores short coding-agent handoffs in a shared SQLite file, so work saved in Claude Code, Codex or Cursor can be read back in any of them. Four tools (save, get, list, remove) are called by four commands: `/cg-save-context [name]`, `/cg-get-context [name]`, `/cg-list-contexts`, `/cg-remove-context {name}` (`$cg-*` skills in Codex). It ships as a `dotnet tool` built locally.
+ContextGuru is a local MCP server (C#, .NET 10, stdio) that stores short coding-agent handoffs in a shared SQLite file, so work saved in Claude Code, Codex, Cursor, Antigravity, OpenCode, Grok Build or Muse Code can be read back in any of them. Four tools (save, get, list, remove) are called by four commands: `/cg-save-context [name]`, `/cg-get-context [name]`, `/cg-list-contexts`, `/cg-remove-context {name}` (`$cg-*` skills in Codex). It ships as a `dotnet tool` built locally.
 
 Status: v1 implemented and accepted on Windows (Tasks 0 to 15 complete). The source of truth is `docs/designs/contextguru.md` (Status: Implemented). Spike notes, acceptance results and the task plan are kept in the gitignored `private/` folder.
 <!-- agents-md:end id=overview -->
@@ -39,7 +39,7 @@ All commands below are live on Windows (PowerShell 7.4+ for `local/` scripts):
 - Local build (restore, build, test, format): `pwsh -File local/build.ps1`
 - Local pack and global tool install: `pwsh -File local/install.ps1`
 - Run MCP server / diagnostics: `contextguru`, `contextguru --doctor`
-- Register / unregister an agent: `contextguru install --agent claude|codex|cursor`, `contextguru uninstall --agent claude|codex|cursor`
+- Register / unregister an agent: `contextguru install --agent claude|codex|cursor|antigravity|opencode|grok|muse`, `contextguru uninstall --agent <same list>`
 
 The spike confirmed the plain `dotnet test` forms above. `dotnet test --solution` and `--project` fail here.
 <!-- agents-md:end id=commands -->
@@ -89,6 +89,7 @@ Confirmed by the spike (notes in `private/spike.md`, not in the repo):
 - A fresh SQLite connection has `busy_timeout` 0, so set the pragma on every connection.
 - Only Claude Code supports MCP roots. Codex and Cursor start the server in the project folder, so `projectPath` and the working folder cover them.
 - Codex commands are skills (`.agents/skills/<name>/SKILL.md`, run as `$<name>`), not `/name` prompts. Cursor and Claude Code use `/name` command files. Codex and Cursor have no argument placeholder, so a command body must say exactly what to pass to the tool.
+- `AgentInstaller` picks the registrar by agent name (`IAgentConfigRegistrar.Agents`), and a name claimed by two registrars throws. CLI-driven registrars (Codex, OpenCode, Grok, Muse) share `AgentCli` for finding and running the agent CLI with a bounded deadline and output cap. Antigravity uses the JSON registrar (`~/.gemini/config/mcp_config.json`).
 - Codex MCP config is TOML (`~/.codex/config.toml`). No TOML package is needed: the installer runs `codex mcp add` and `codex mcp remove` with `CODEX_HOME` set to the target config folder (Task 13). Never run codex in tests without it.
 
 Learned while building Tasks 2 and 3:

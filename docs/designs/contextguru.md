@@ -29,7 +29,7 @@ The proposed solution is one command per action in each agent, backed by a share
 
 ## Goals
 
-*   Save a handoff in any of Claude Code, Codex or Cursor, and read it back in any of the three with one command each, and no hand-written file.
+*   Save a handoff in any supported agent (Claude Code, Codex, Cursor and, since 0.2.0, Antigravity, OpenCode, Grok Build and Muse Code), and read it back in any of them with one command each, and no hand-written file.
 *   Scope every context to a project, identified by its path (the project root: the git root inside a repo, otherwise the agent folder). Store both the folder name and the absolute path.
 *   Return the latest context for the current project when `get` is called without a name.
 *   Use a fixed template: a one-line summary (a separate argument) and a markdown body with the required headings Goal, Done, Decisions, Open tasks and Next steps. The server checks the headings and size caps and returns an error that names what is missing.
@@ -107,7 +107,7 @@ The solution has two C# projects plus a test project.
 *   **`ContextGuru.Tests`** (xUnit): tests for Core with a temporary SQLite file, and stdio tests that start the built tool and drive it with an MCP client.
 
 ```text
-Agent (Claude Code | Codex | Cursor)
+Agent (Claude Code | Codex | Cursor | Antigravity | OpenCode | Grok Build | Muse Code)
    |  command file: /cg-save-context  ->  agent writes handoff, calls tool
    v
 stdio (MCP)           stdout = protocol only, logs go to stderr and a file
@@ -251,7 +251,7 @@ The server logs through `Microsoft.Extensions.Logging` at Information level, and
 
 ### Installation
 
-`contextguru install --agent claude|codex|cursor` registers the MCP server in that agent's configuration and writes the four command files from templates stored in the tool, so the files come from one source. `contextguru uninstall --agent claude|codex|cursor` removes them. A missing or unknown `--agent`, or any other first argument, prints usage to stderr and exits with code 2. The parser is hand-written.
+`contextguru install --agent claude|codex|cursor|antigravity|opencode|grok|muse` registers the MCP server in that agent's configuration and writes the four command files from templates stored in the tool, so the files come from one source. `contextguru uninstall --agent claude|codex|cursor|antigravity|opencode|grok|muse` removes them. A missing or unknown `--agent`, or any other first argument, prints usage to stderr and exits with code 2. The parser is hand-written.
 
 *   **Marker**: the first line of each command file is `<!-- contextguru:managed v1 -->`. In a Codex skill it is the first line after the front matter. `AgentTargets` holds the marker and where it goes. `install` updates marked files and `uninstall` removes only marked files.
 *   **Registration**: the server entry is named `contextguru`, with the command `contextguru` (the tool command on the PATH) and no arguments. For Claude Code and Cursor (JSON), the installer parses the agent's configuration, adds or replaces only that entry, keeps every other key, and writes to a temp file and moves it into place. If the configuration cannot be parsed, it changes nothing and prints why. If the file is missing, it creates one with only that entry. JSON uses `System.Text.Json.Nodes`.
@@ -259,8 +259,9 @@ The server logs through `Microsoft.Extensions.Logging` at Information level, and
 *   **Codex exception to "keeps every other key"**: when Codex writes the file, it rewrites every `[mcp_servers.*]` table. Comments in or directly above those tables and keys that Codex version does not know are lost, also for other servers. An empty `args = []` is dropped, number format and table order can change, CRLF becomes LF, and a custom Windows ACL is lost. The author accepted this, and the backup keeps the original content. The spike notes (section 6) have the observed results.
 *   **Backups**: a file or configuration that the installer did not create is copied to `<file>.bak` first. If that exists, it uses `<file>.bak.1`, `.bak.2` and so on, and never overwrites a backup, with one accepted exception: two installs at the same moment can pick the same name, and the second then overwrites the first backup. For Codex, the backup is made before `add` or `remove` and deleted again if the configuration did not change.
 *   **Upgrade and uninstall**: upgrading the tool means running `install` again, which rewrites the command files. Uninstall removes only the marked files and the `contextguru` entry, and leaves the database.
-*   **Placeholders**: `{{tool}}` is the tool name as that agent addresses it, `{{args}}` is the agent's argument placeholder, and `{{agent}}` is `claude`, `codex` or `cursor`, sent as `agent`. The spike may add to this list.
-*   **Locations**: the exact file locations, names and argument syntax per agent are an Open Question until the spike is done.
+*   **Placeholders**: `{{tool}}` is the tool name as that agent addresses it, `{{args}}` is the agent's argument placeholder, and `{{agent}}` is the `--agent` name (for example `claude`, `codex` or `cursor`), sent as `agent`. The spike may add to this list.
+*   **Locations**: the exact file locations, names and argument syntax per agent are an Open Question until the spike is done. The per-agent results for the four agents added in 0.2.0 are in `docs/designs/agent-support-v0.2.0.md` and are implemented in `AgentTargets`.
+*   **Agents added in 0.2.0** (details in `docs/designs/agent-support-v0.2.0.md`): `antigravity` uses the JSON registrar on `~/.gemini/config/mcp_config.json` and writes skills under `~/.gemini/config/skills`. `opencode`, `grok` and `muse` are registered through their own CLIs (`opencode mcp add --global`, `grok mcp add`, `muse mcp add`) and write command files or skills into their own folders. OpenCode has no remove command, so uninstall edits its JSON. `AgentInstaller` selects the registrar by agent name.
 
 The template texts are:
 
