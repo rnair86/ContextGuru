@@ -1163,7 +1163,7 @@ public class InstallerTests
         var (code, _, error) = RunInstaller(dir, "install", "--agent", "nope");
 
         Assert.Equal(2, code);
-        Assert.Equal("Usage: contextguru install|uninstall --agent claude|codex|cursor|antigravity|opencode", error.Trim());
+        Assert.Equal("Usage: contextguru install|uninstall --agent claude|codex|cursor|antigravity|opencode|grok", error.Trim());
     }
 
     [Fact]
@@ -1277,7 +1277,7 @@ public class InstallerTests
 
         Assert.Equal(2, result.ExitCode);
         Assert.Empty(result.Stdout);
-        Assert.Contains("install|uninstall --agent claude|codex|cursor|antigravity|opencode", result.Stderr);
+        Assert.Contains("install|uninstall --agent claude|codex|cursor|antigravity|opencode|grok", result.Stderr);
     }
 
     [Fact]

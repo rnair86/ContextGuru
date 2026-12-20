@@ -25,6 +25,7 @@ public sealed class TemplateTests
     [InlineData("cursor", ".cursor/mcp.json", ConfigFormat.Json, ".cursor/commands", ".md", "the text after the command name", false)]
     [InlineData("antigravity", ".gemini/config/mcp_config.json", ConfigFormat.Json, ".gemini/config/skills", ".md", "the text after the skill name", true)]
     [InlineData("opencode", ".config/opencode/opencode.json", ConfigFormat.Json, ".config/opencode/commands", ".md", "$ARGUMENTS", false)]
+    [InlineData("grok", ".grok/config.toml", ConfigFormat.Toml, ".grok/skills", ".md", "$ARGUMENTS", true)]
     public void TargetUsesSpikeLocationsUnderBaseFolder(string agent, string configPath, ConfigFormat format,
         string commandFolder, string extension, string args, bool usesSkillLayout)
     {
@@ -56,26 +57,31 @@ public sealed class TemplateTests
     [InlineData("cursor", "`contextguru-", "`", "the text after the command name", false)]
     [InlineData("antigravity", "`", "` on the `contextguru` MCP server", "the text after the skill name", true)]
     [InlineData("opencode", "`contextguru_", "`", "$ARGUMENTS", false)]
+    [InlineData("grok", "`contextguru__", "`", "$ARGUMENTS", true)]
     public void EmbeddedTemplatesRenderAllCommandsForTarget(string agent, string toolPrefix, string toolSuffix, string args, bool usesSkillLayout)
     {
         using var temp = new TempDir();
         var target = AgentTargets.For(agent, temp.Path);
-        (string Name, string Body)[] commands =
+        (string Name, string Body, string? ArgumentHint)[] commands =
         [
-            ("save-context", $"Write a handoff for the work in this session. The body must use exactly these level-two headings: Goal, Done, Decisions, Open tasks, Next steps. Also write a one-line summary of at most 200 characters. Leave out secrets and file contents. Call {toolPrefix}save_context{toolSuffix} with `summary`, `body`, `agent` set to `{agent}`, `projectPath` set to the current folder, and `name` set to {args} if given. If the tool returns an error, fix the handoff and call it once more."),
-            ("get-context", $"Call {toolPrefix}get_context{toolSuffix} with `projectPath` set to the current folder, and `name` set to {args} if given. Follow the `agent_instructions` in the result."),
-            ("list-contexts", $"Call {toolPrefix}list_contexts{toolSuffix} with `projectPath` set to the current folder. Show name, summary, updated time and source agent as a table."),
-            ("remove-context", $"If no name was given, ask for one and stop. Otherwise ask the user to confirm removing the context named {args}. Only after they confirm, call {toolPrefix}remove_context{toolSuffix} with that name and `projectPath` set to the current folder."),
+            ("save-context", $"Write a handoff for the work in this session. The body must use exactly these level-two headings: Goal, Done, Decisions, Open tasks, Next steps. Also write a one-line summary of at most 200 characters. Leave out secrets and file contents. Call {toolPrefix}save_context{toolSuffix} with `summary`, `body`, `agent` set to `{agent}`, `projectPath` set to the current folder, and `name` set to {args} if given. If the tool returns an error, fix the handoff and call it once more.", "[name]"),
+            ("get-context", $"Call {toolPrefix}get_context{toolSuffix} with `projectPath` set to the current folder, and `name` set to {args} if given. Follow the `agent_instructions` in the result.", "[name]"),
+            ("list-contexts", $"Call {toolPrefix}list_contexts{toolSuffix} with `projectPath` set to the current folder. Show name, summary, updated time and source agent as a table.", null),
+            ("remove-context", $"If no name was given, ask for one and stop. Otherwise ask the user to confirm removing the context named {args}. Only after they confirm, call {toolPrefix}remove_context{toolSuffix} with that name and `projectPath` set to the current folder.", "<name>"),
         ];
 
         Assert.Equal(commands.Select(command => command.Name).Order(StringComparer.Ordinal),
             AgentTargets.CommandNames.Order(StringComparer.Ordinal));
 
-        foreach (var (name, body) in commands)
+        foreach (var (name, body, argumentHint) in commands)
         {
             var rendered = TemplateRenderer.Render(name, target).ReplaceLineEndings("\n");
             var frontMatter = usesSkillLayout
-                ? $"---\nname: cg-{name}\ndescription: Run ContextGuru {name}.\n---\n"
+                ? agent == "grok"
+                    ? $"---\nname: cg-{name}\ndescription: Run ContextGuru {name}.\nuser-invocable: true\n"
+                        + (argumentHint is not null ? $"argument-hint: \"{argumentHint}\"\n" : "")
+                        + "---\n"
+                    : $"---\nname: cg-{name}\ndescription: Run ContextGuru {name}.\n---\n"
                 : "";
 
             Assert.Equal(frontMatter + Marker + "\n" + body + "\n", rendered);

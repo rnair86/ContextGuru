@@ -42,7 +42,10 @@ public static class TemplateRenderer
 
         if (target.UsesSkillLayout)
         {
-            return $"---\nname: {command.InstalledName}\ndescription: Run ContextGuru {command.Name}.\n---\n" + rendered.ReplaceLineEndings("\n");
+            var hints = target.IncludeInvocationHints
+                ? "user-invocable: true\n" + (command.ArgumentHint is { } hint ? $"argument-hint: \"{hint}\"\n" : "")
+                : "";
+            return $"---\nname: {command.InstalledName}\ndescription: Run ContextGuru {command.Name}.\n{hints}---\n" + rendered.ReplaceLineEndings("\n");
         }
 
         return rendered;
