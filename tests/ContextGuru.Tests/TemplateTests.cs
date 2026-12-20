@@ -26,6 +26,7 @@ public sealed class TemplateTests
     [InlineData("antigravity", ".gemini/config/mcp_config.json", ConfigFormat.Json, ".gemini/config/skills", ".md", "the text after the skill name", true)]
     [InlineData("opencode", ".config/opencode/opencode.json", ConfigFormat.Json, ".config/opencode/commands", ".md", "$ARGUMENTS", false)]
     [InlineData("grok", ".grok/config.toml", ConfigFormat.Toml, ".grok/skills", ".md", "$ARGUMENTS", true)]
+    [InlineData("muse", ".config/muse/settings.json", ConfigFormat.Json, ".config/muse/skills", ".md", "the text after the skill name", true)]
     public void TargetUsesSpikeLocationsUnderBaseFolder(string agent, string configPath, ConfigFormat format,
         string commandFolder, string extension, string args, bool usesSkillLayout)
     {
@@ -58,6 +59,7 @@ public sealed class TemplateTests
     [InlineData("antigravity", "`", "` on the `contextguru` MCP server", "the text after the skill name", true)]
     [InlineData("opencode", "`contextguru_", "`", "$ARGUMENTS", false)]
     [InlineData("grok", "`contextguru__", "`", "$ARGUMENTS", true)]
+    [InlineData("muse", "`mcp__contextguru__", "`", "the text after the skill name", true)]
     public void EmbeddedTemplatesRenderAllCommandsForTarget(string agent, string toolPrefix, string toolSuffix, string args, bool usesSkillLayout)
     {
         using var temp = new TempDir();
