@@ -1,3 +1,5 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ContextGuru.Core.Install;
@@ -14,6 +16,9 @@ public sealed class MuseCliConfigRegistrar : IAgentConfigRegistrar
     // Test hook: the value searched for muse instead of the PATH environment variable.
     internal string? MuseSearchPath { get; init; }
 
+    // Test hook, called once the staged config is ready, just before the concurrent-edit check and atomic replace.
+    internal Action<string>? BeforeConfigWrite { get; init; }
+
     public IReadOnlyCollection<string> Agents => ["muse"];
 
     enum ServerState
@@ -26,52 +31,103 @@ public sealed class MuseCliConfigRegistrar : IAgentConfigRegistrar
     public void Register(AgentTarget target)
     {
         var musePath = FindMuse();
-        var museDir = Path.GetDirectoryName(target.ConfigPath)!;
+        var configPath = AtomicFileWriter.ResolveLink(target.ConfigPath);
+        var museDir = Path.GetDirectoryName(configPath)!;
         var xdgHome = Path.GetDirectoryName(museDir)!;
         Directory.CreateDirectory(museDir);
 
+        var originalBytes = AtomicFileWriter.ReadBytes(configPath);
         var state = GetState(musePath, xdgHome, museDir);
         if (state == ServerState.Matches)
         {
             return;
         }
 
-        if (state == ServerState.Missing)
+        // Stage remove/add in a throwaway XDG_CONFIG_HOME so failures, timeouts or concurrent edits never corrupt the real settings.
+        var stagedText = StageCliRegister(musePath, originalBytes, replace: state == ServerState.Different);
+        if (stagedText is null)
         {
-            AgentCli.RunWithBackup(target.ConfigPath, () =>
-                AgentCli.RunCheckedIn(Cli, musePath, xdgHome, museDir, "mcp", "add", ServerName, "--user", "--", ServerName));
-            return;
+            throw new InstallerException($"`muse mcp add` did not write {configPath}.");
         }
 
-        // `muse mcp add` refuses an existing name, so remove then add; restore the backup if add fails.
-        AgentCli.RunWithBackup(target.ConfigPath, backup =>
+        AtomicFileWriter.WriteAtomically(configPath, stagedText, backup: originalBytes is not null, beforeReplace: () =>
         {
-            AgentCli.RunCheckedIn(Cli, musePath, xdgHome, museDir, "mcp", "remove", ServerName, "--user");
-            try
+            var currentBytes = AtomicFileWriter.ReadBytes(configPath);
+            var unchanged = originalBytes is null
+                ? currentBytes is null
+                : currentBytes is not null && currentBytes.AsSpan().SequenceEqual(originalBytes);
+            if (!unchanged)
             {
-                AgentCli.RunCheckedIn(Cli, musePath, xdgHome, museDir, "mcp", "add", ServerName, "--user", "--", ServerName);
-            }
-            catch when (backup is not null)
-            {
-                AgentCli.RestoreBackup(backup, target.ConfigPath);
-                throw;
+                throw new InstallerException($"Could not update {configPath} because it was modified while installing. Run install again.");
             }
         });
     }
 
     public void Unregister(AgentTarget target)
     {
+        var configPath = AtomicFileWriter.ResolveLink(target.ConfigPath);
         // No config means nothing is registered, so muse is not needed.
-        if (!Path.Exists(target.ConfigPath))
+        if (!Path.Exists(configPath))
         {
             return;
         }
 
         var musePath = FindMuse();
-        var museDir = Path.GetDirectoryName(target.ConfigPath)!;
+        var museDir = Path.GetDirectoryName(configPath)!;
         var xdgHome = Path.GetDirectoryName(museDir)!;
-        AgentCli.RunWithBackup(target.ConfigPath, () =>
+        AgentCli.RunWithBackup(configPath, () =>
             AgentCli.RunCheckedIn(Cli, musePath, xdgHome, museDir, "mcp", "remove", ServerName, "--user"));
+    }
+
+    string? StageCliRegister(string musePath, byte[]? originalBytes, bool replace)
+    {
+        var tempRoot = Directory.CreateTempSubdirectory("cg-muse-").FullName;
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                var info = new DirectoryInfo(tempRoot);
+                var security = info.GetAccessControl();
+                security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+                security.AddAccessRule(new FileSystemAccessRule(
+                    WindowsIdentity.GetCurrent().User!,
+                    FileSystemRights.FullControl,
+                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                    PropagationFlags.None,
+                    AccessControlType.Allow));
+                info.SetAccessControl(security);
+            }
+
+            var stagingXdg = Directory.CreateDirectory(Path.Combine(tempRoot, "xdg")).FullName;
+            var stagingMuseDir = Directory.CreateDirectory(Path.Combine(stagingXdg, "muse")).FullName;
+            var stagingConfigPath = Path.Combine(stagingMuseDir, "settings.json");
+
+            if (originalBytes is not null)
+            {
+                File.WriteAllBytes(stagingConfigPath, originalBytes);
+            }
+
+            if (replace)
+            {
+                AgentCli.RunCheckedIn(Cli, musePath, stagingXdg, stagingMuseDir, "mcp", "remove", ServerName, "--user");
+            }
+            AgentCli.RunCheckedIn(Cli, musePath, stagingXdg, stagingMuseDir, "mcp", "add", ServerName, "--user", "--", ServerName);
+
+            var result = Path.Exists(stagingConfigPath) ? File.ReadAllText(stagingConfigPath) : null;
+            BeforeConfigWrite?.Invoke(stagingConfigPath);
+            return result;
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Best-effort cleanup of throwaway staging directory.
+            }
+        }
     }
 
     string FindMuse() => AgentCli.Find(Cli, MuseSearchPath ?? Environment.GetEnvironmentVariable("PATH"));
@@ -82,15 +138,17 @@ public sealed class MuseCliConfigRegistrar : IAgentConfigRegistrar
         var (code, stdout, stderr) = AgentCli.RunIn(Cli, musePath, xdgHome, museDir, args);
         if (code != 0)
         {
-            if (code == 1 && IsNotFound(stdout))
+            var error = TryParseError(stdout);
+            if (code == 1 && error is { Kind: "not_found", Name: ServerName })
             {
                 return ServerState.Missing;
             }
-            throw new InstallerException(DescribeGetFailure(args, code, stdout, stderr));
+            throw new InstallerException(DescribeGetFailure(args, code, error, stderr));
         }
 
         // Expected shape from `muse mcp get <name> --json` (verified on Muse Code 1.5.1):
-        // { "type": "stdio", "command": string, "args": array, "env": object, "enabled": bool, "source": string, ... }
+        // { "type": "stdio", "command": string, "args": array, "env": object, "enabled": bool, "source": string,
+        //   "cwd": string|null, "required": bool, "enabled_tools": array|null, "disabled_tools": array|null, ... }
         try
         {
             var root = JsonNode.Parse(stdout, documentOptions: StrictJsonConfig.ParseOptions);
@@ -98,9 +156,13 @@ public sealed class MuseCliConfigRegistrar : IAgentConfigRegistrar
             {
                 throw Unreadable();
             }
+            if (type is "http" or "streamable-http" or "streamable_http" or "sse")
+            {
+                return AsString(obj["url"]) is { Length: > 0 } ? ServerState.Different : throw Unreadable();
+            }
             if (type != "stdio")
             {
-                return ServerState.Different;
+                throw Unreadable();
             }
             if (AsString(obj["command"]) is not { } command
                 || obj["args"] is not JsonArray commandArgs
@@ -111,7 +173,12 @@ public sealed class MuseCliConfigRegistrar : IAgentConfigRegistrar
             {
                 throw Unreadable();
             }
-            return source == "user" && enabled && command == ServerName && commandArgs.Count == 0 && env.Count == 0
+            var required = obj["required"] is JsonValue requiredValue && requiredValue.TryGetValue(out bool isRequired) && isRequired;
+            var hasOverrides = obj["cwd"] is not null
+                || obj["enabled_tools"] is not null
+                || obj["disabled_tools"] is not null
+                || required;
+            return source == "user" && enabled && command == ServerName && commandArgs.Count == 0 && env.Count == 0 && !hasOverrides
                 ? ServerState.Matches
                 : ServerState.Different;
         }
@@ -121,42 +188,36 @@ public sealed class MuseCliConfigRegistrar : IAgentConfigRegistrar
         }
     }
 
-    static bool IsNotFound(string stdout)
-    {
-        try
-        {
-            var root = JsonNode.Parse(stdout, documentOptions: StrictJsonConfig.ParseOptions);
-            return root is JsonObject obj
-                && obj["error"] is JsonObject error
-                && AsString(error["kind"]) == "not_found"
-                && AsString(error["name"]) == ServerName;
-        }
-        catch (Exception e) when (e is JsonException or InvalidOperationException)
-        {
-            return false;
-        }
-    }
+    sealed record ProbeError(string Kind, string? Name, string? Failure);
 
-    static string DescribeGetFailure(string[] args, int code, string stdout, string stderr)
+    static ProbeError? TryParseError(string stdout)
     {
-        if (stderr.Trim() is { Length: > 0 } message)
-        {
-            return message;
-        }
         try
         {
             var root = JsonNode.Parse(stdout, documentOptions: StrictJsonConfig.ParseOptions);
             if (root is JsonObject obj && obj["error"] is JsonObject error && AsString(error["kind"]) is { } kind)
             {
-                var detail = AsString(error["failure"]);
-                return detail is not null
-                    ? $"Could not read the {Cli.DisplayName} configuration ({kind}: {detail})."
-                    : $"Could not read the {Cli.DisplayName} configuration ({kind}).";
+                return new ProbeError(kind, AsString(error["name"]), AsString(error["failure"]));
             }
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
-            // Fall through to generic failure message.
+            // Fall through to null.
+        }
+        return null;
+    }
+
+    static string DescribeGetFailure(string[] args, int code, ProbeError? error, string stderr)
+    {
+        if (stderr.Trim() is { Length: > 0 } message)
+        {
+            return message;
+        }
+        if (error is not null)
+        {
+            return error.Failure is not null
+                ? $"Could not read the {Cli.DisplayName} configuration ({error.Kind}: {error.Failure})."
+                : $"Could not read the {Cli.DisplayName} configuration ({error.Kind}).";
         }
         return AgentCli.FailureMessage(Cli, args, code, stderr);
     }

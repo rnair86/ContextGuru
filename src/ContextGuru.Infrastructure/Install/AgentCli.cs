@@ -36,10 +36,7 @@ internal static class AgentCli
     const int MaxOutputChars = 1024 * 1024;
 
     // The CLI rewrites the config itself. Take a backup first and drop it if the config equals it afterwards (a no-op or a failed run).
-    internal static void RunWithBackup(string configPath, Action run) =>
-        RunWithBackup(configPath, _ => run());
-
-    internal static void RunWithBackup(string configPath, Action<string?> run)
+    internal static void RunWithBackup(string configPath, Action run)
     {
         var backup = Path.Exists(configPath) ? AtomicFileWriter.FreeBackupName(configPath) : null;
         if (backup is not null)
@@ -48,7 +45,7 @@ internal static class AgentCli
         }
         try
         {
-            run(backup);
+            run();
         }
         finally
         {
@@ -58,24 +55,6 @@ internal static class AgentCli
                 File.SetAttributes(backup, FileAttributes.Normal);
                 File.Delete(backup);
             }
-        }
-    }
-
-    internal static void RestoreBackup(string backupPath, string configPath)
-    {
-        var temp = $"{configPath}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            CopyWithPermissions(backupPath, temp);
-            File.Move(temp, configPath, overwrite: true);
-        }
-        catch
-        {
-            if (File.Exists(temp))
-            {
-                File.Delete(temp);
-            }
-            throw;
         }
     }
 

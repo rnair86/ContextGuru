@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text.Json.Nodes;
@@ -10,14 +11,14 @@ namespace ContextGuru.Tests;
 // Every Muse install and uninstall test uses a TempDir as the base folder, so no real agent configuration is touched.
 public class MuseInstallerTests
 {
-    const string MatchingGetJson = """{"name":"contextguru","status":"enabled","enabled":true,"required":false,"type":"stdio","command":"contextguru","args":[],"env":{},"source":"user"}""";
+    const string MatchingGetJson = """{"name":"contextguru","status":"enabled","enabled":true,"required":false,"type":"stdio","command":"contextguru","args":[],"env":{},"cwd":null,"enabled_tools":null,"disabled_tools":null,"source":"user"}""";
     const string NotFoundGetJson = """{"error":{"kind":"not_found","name":"contextguru"}}""";
     const string MalformedGetJson = """{"error":{"kind":"mcp_configuration_fault","source":"settings.json","failure":"invalid_json","server":null,"field":null}}""";
 
     static AgentTarget Target(TempDir dir) => AgentTargets.For("muse", dir.Path);
 
-    static AgentInstaller NewMuseInstaller(string baseFolder, string museSearchPath) =>
-        new(baseFolder, [new JsonAgentConfigRegistrar(), new CodexCliConfigRegistrar(), new OpenCodeConfigRegistrar(), new GrokCliConfigRegistrar(), new MuseCliConfigRegistrar { MuseSearchPath = museSearchPath }]);
+    static AgentInstaller NewMuseInstaller(string baseFolder, string museSearchPath, Action<string>? beforeConfigWrite = null) =>
+        new(baseFolder, [new JsonAgentConfigRegistrar(), new CodexCliConfigRegistrar(), new OpenCodeConfigRegistrar(), new GrokCliConfigRegistrar(), new MuseCliConfigRegistrar { MuseSearchPath = museSearchPath, BeforeConfigWrite = beforeConfigWrite }]);
 
     static void Write(string path, string text)
     {
@@ -37,7 +38,7 @@ public class MuseInstallerTests
         return (code, output.ToString(), error.ToString());
     }
 
-    // Stub muse for tests that must not reach a real one. Each call appends XDG_CONFIG_HOME and the arguments to calls.txt.
+    // Stub muse for tests that must not reach a real one. Each call appends the arguments to calls.txt.
     static string StubMuse(TempDir stubDir, int getExit = 0, string getStdout = MatchingGetJson, string getStderr = "",
         int addExit = 0, string addStderr = "", int removeExit = 0, string removeStderr = "",
         bool removeDeletesServer = false, bool addWritesConfig = false)
@@ -49,7 +50,6 @@ public class MuseInstallerTests
         string[] lines =
         [
             "@echo off",
-            """>>"%~dp0calls.txt" echo %XDG_CONFIG_HOME%""",
             """>>"%~dp0calls.txt" echo %*""",
             """if "%1 %2"=="mcp get" goto do_get""",
             """if "%1 %2"=="mcp add" goto do_add""",
@@ -67,7 +67,7 @@ public class MuseInstallerTests
             $"exit /b {addExit}",
             ":do_remove",
             .. removeStderr != "" ? new[] { $"echo {removeStderr} 1>&2" } : Array.Empty<string>(),
-            .. removeDeletesServer && removeExit == 0
+            .. removeDeletesServer
                 ? new[] { """>"%XDG_CONFIG_HOME%\muse\settings.json" echo {"schema_version":1}""" }
                 : Array.Empty<string>(),
             $"exit /b {removeExit}",
@@ -85,17 +85,42 @@ public class MuseInstallerTests
         return dir;
     }
 
+    static (int Code, string Stdout, string Stderr) RunMuseWithIsolatedHome(string museCmd, string xdgHome, string userHome, string workDir, params string[] args)
+    {
+        var info = new ProcessStartInfo(museCmd)
+        {
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+            WorkingDirectory = workDir,
+        };
+        foreach (var arg in args)
+        {
+            info.ArgumentList.Add(arg);
+        }
+        info.Environment["XDG_CONFIG_HOME"] = xdgHome;
+        info.Environment["USERPROFILE"] = userHome;
+        info.Environment["HOME"] = userHome;
+        using var process = Process.Start(info)!;
+        process.StandardInput.Close();
+        var stdout = process.StandardOutput.ReadToEnd();
+        var stderr = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        return (process.ExitCode, stdout, stderr);
+    }
+
     [Fact]
     public void Muse_Install_WhenMissing_RunsGetThenAdd_AndWritesMarkedSkills()
     {
         using var dir = new TempDir();
         using var stub = new TempDir();
         var target = Target(dir);
-        var xdgHome = Path.GetDirectoryName(Path.GetDirectoryName(target.ConfigPath)!)!;
 
         NewMuseInstaller(dir.Path, StubMuse(stub, getExit: 1, getStdout: NotFoundGetJson, addWritesConfig: true)).Install("muse");
 
-        Assert.Equal([xdgHome, "mcp get contextguru --json", xdgHome, "mcp add contextguru --user -- contextguru"], StubCalls(stub));
+        Assert.Equal(["mcp get contextguru --json", "mcp add contextguru --user -- contextguru"], StubCalls(stub));
         Assert.True(File.Exists(target.ConfigPath));
         foreach (var name in AgentTargets.CommandNames)
         {
@@ -111,14 +136,13 @@ public class MuseInstallerTests
         using var dir = new TempDir();
         using var stub = new TempDir();
         var target = Target(dir);
-        var xdgHome = Path.GetDirectoryName(Path.GetDirectoryName(target.ConfigPath)!)!;
         const string initial = "{\"mcpServers\":{\"contextguru\":{\"type\":\"stdio\",\"command\":\"contextguru\"},\"other\":{\"type\":\"stdio\",\"command\":\"other\"}},\"schema_version\":1}\n";
         Write(target.ConfigPath, initial);
         var originalBytes = File.ReadAllBytes(target.ConfigPath);
 
         NewMuseInstaller(dir.Path, StubMuse(stub, getExit: 0, getStdout: MatchingGetJson)).Install("muse");
 
-        Assert.Equal([xdgHome, "mcp get contextguru --json"], StubCalls(stub));
+        Assert.Equal(["mcp get contextguru --json"], StubCalls(stub));
         Assert.Equal(originalBytes, File.ReadAllBytes(target.ConfigPath));
         Assert.Empty(Backups(dir));
     }
@@ -130,23 +154,26 @@ public class MuseInstallerTests
     [InlineData("""{"type":"stdio","command":"contextguru","args":[],"env":{"FOO":"1"},"enabled":true,"source":"user"}""")]
     [InlineData("""{"type":"stdio","command":"contextguru","args":[],"env":{},"enabled":false,"source":"user"}""")]
     [InlineData("""{"type":"stdio","command":"contextguru","args":[],"env":{},"enabled":true,"source":"project"}""")]
+    [InlineData("""{"type":"stdio","command":"contextguru","args":[],"env":{},"cwd":"C:/other","enabled":true,"source":"user"}""")]
+    [InlineData("""{"type":"stdio","command":"contextguru","args":[],"env":{},"enabled_tools":["get_context"],"enabled":true,"source":"user"}""")]
+    [InlineData("""{"type":"stdio","command":"contextguru","args":[],"env":{},"disabled_tools":["remove_context"],"enabled":true,"source":"user"}""")]
+    [InlineData("""{"type":"stdio","command":"contextguru","args":[],"env":{},"required":true,"enabled":true,"source":"user"}""")]
     public void Muse_Install_WhenDifferent_RemovesThenAdds(string getJson)
     {
         using var dir = new TempDir();
         using var stub = new TempDir();
         var target = Target(dir);
-        var xdgHome = Path.GetDirectoryName(Path.GetDirectoryName(target.ConfigPath)!)!;
         Write(target.ConfigPath, "{\"schema_version\":1,\"mcpServers\":{\"contextguru\":{\"type\":\"stdio\",\"command\":\"old\"}}}\n");
 
         NewMuseInstaller(dir.Path, StubMuse(stub, getExit: 0, getStdout: getJson, addWritesConfig: true)).Install("muse");
 
         Assert.Equal(
-            [xdgHome, "mcp get contextguru --json", xdgHome, "mcp remove contextguru --user", xdgHome, "mcp add contextguru --user -- contextguru"],
+            ["mcp get contextguru --json", "mcp remove contextguru --user", "mcp add contextguru --user -- contextguru"],
             StubCalls(stub));
     }
 
     [Fact]
-    public void Muse_Install_WhenAddFailsAfterRemove_RestoresBackupAndThrows()
+    public void Muse_Install_WhenAddFailsAfterRemove_LeavesOriginalUntouchedAndThrows()
     {
         using var dir = new TempDir();
         using var stub = new TempDir();
@@ -170,6 +197,45 @@ public class MuseInstallerTests
     }
 
     [Fact]
+    public void Muse_Install_WhenRemoveFailsAfterModifying_LeavesOriginalUntouchedAndThrows()
+    {
+        using var dir = new TempDir();
+        using var stub = new TempDir();
+        var target = Target(dir);
+        const string original = "{\"mcpServers\":{\"contextguru\":{\"type\":\"stdio\",\"command\":\"old\"}},\"schema_version\":1}\n";
+        Write(target.ConfigPath, original);
+        var originalBytes = File.ReadAllBytes(target.ConfigPath);
+        const string differentJson = """{"type":"stdio","command":"old","args":[],"env":{},"enabled":true,"source":"user"}""";
+
+        var ex = Assert.Throws<InstallerException>(() =>
+            NewMuseInstaller(dir.Path, StubMuse(stub, getExit: 0, getStdout: differentJson, removeDeletesServer: true, removeExit: 2, removeStderr: "remove failed"))
+                .Install("muse"));
+
+        Assert.Equal("remove failed", ex.Message);
+        Assert.Equal(originalBytes, File.ReadAllBytes(target.ConfigPath));
+        Assert.Empty(Backups(dir));
+    }
+
+    [Fact]
+    public void Muse_Install_WhenConfigChangedConcurrently_RefusesOverwriteAndKeepsConcurrentEdit()
+    {
+        using var dir = new TempDir();
+        using var stub = new TempDir();
+        var target = Target(dir);
+        Write(target.ConfigPath, "{\"mcpServers\":{\"contextguru\":{\"type\":\"stdio\",\"command\":\"old\"}},\"schema_version\":1}\n");
+        const string concurrent = "{\"mcpServers\":{\"concurrent\":{\"type\":\"stdio\",\"command\":\"concurrent\"}},\"schema_version\":1}\n";
+        const string differentJson = """{"type":"stdio","command":"old","args":[],"env":{},"enabled":true,"source":"user"}""";
+
+        var ex = Assert.Throws<InstallerException>(() =>
+            NewMuseInstaller(dir.Path, StubMuse(stub, getExit: 0, getStdout: differentJson, addWritesConfig: true),
+                beforeConfigWrite: _ => File.WriteAllText(target.ConfigPath, concurrent)).Install("muse"));
+
+        Assert.Contains("modified while installing", ex.Message);
+        Assert.Equal(concurrent, File.ReadAllText(target.ConfigPath));
+        Assert.Empty(Backups(dir));
+    }
+
+    [Fact]
     public void Muse_Install_WhenGetReturnsConfigurationFault_ThrowsAndLeavesFileUntouched()
     {
         using var dir = new TempDir();
@@ -186,23 +252,38 @@ public class MuseInstallerTests
         Assert.Empty(Backups(dir));
     }
 
+    [Fact]
+    public void Muse_Install_WhenGetReturnsNotFoundForOtherServer_ThrowsWithoutCallingAdd()
+    {
+        using var dir = new TempDir();
+        using var stub = new TempDir();
+        const string otherNotFound = """{"error":{"kind":"not_found","name":"other"}}""";
+
+        var ex = Assert.Throws<InstallerException>(() =>
+            NewMuseInstaller(dir.Path, StubMuse(stub, getExit: 1, getStdout: otherNotFound)).Install("muse"));
+
+        Assert.Equal("Could not read the Muse Code CLI configuration (not_found).", ex.Message);
+        Assert.Equal(["mcp get contextguru --json"], StubCalls(stub));
+    }
+
     [Theory]
     [InlineData("{ not json")]
     [InlineData("{}")]
+    [InlineData("""{"type":"unknown_transport"}""")]
+    [InlineData("""{"type":"http"}""")]
+    [InlineData("""{"type":"http","url":""}""")]
     [InlineData("""{"type":"stdio","command":"contextguru"}""")]
     [InlineData("""{"type":"stdio","command":"contextguru","args":[],"env":{},"enabled":"yes","source":"user"}""")]
     public void Muse_Install_WhenGetReturnsUnreadableOutput_ThrowsWithoutCallingAdd(string getJson)
     {
         using var dir = new TempDir();
         using var stub = new TempDir();
-        var target = Target(dir);
-        var xdgHome = Path.GetDirectoryName(Path.GetDirectoryName(target.ConfigPath)!)!;
 
         var ex = Assert.Throws<InstallerException>(() =>
             NewMuseInstaller(dir.Path, StubMuse(stub, getExit: 0, getStdout: getJson)).Install("muse"));
 
         Assert.Equal("Could not read the output of `muse mcp get`.", ex.Message);
-        Assert.Equal([xdgHome, "mcp get contextguru --json"], StubCalls(stub));
+        Assert.Equal(["mcp get contextguru --json"], StubCalls(stub));
     }
 
     [Fact]
@@ -210,14 +291,12 @@ public class MuseInstallerTests
     {
         using var dir = new TempDir();
         using var stub = new TempDir();
-        var target = Target(dir);
-        var xdgHome = Path.GetDirectoryName(Path.GetDirectoryName(target.ConfigPath)!)!;
 
         var ex = Assert.Throws<InstallerException>(() =>
             NewMuseInstaller(dir.Path, StubMuse(stub, getExit: 2, getStdout: "", getStderr: "boom")).Install("muse"));
 
         Assert.Equal("boom", ex.Message);
-        Assert.Equal([xdgHome, "mcp get contextguru --json"], StubCalls(stub));
+        Assert.Equal(["mcp get contextguru --json"], StubCalls(stub));
     }
 
     [Fact]
@@ -256,14 +335,13 @@ public class MuseInstallerTests
         using var dir = new TempDir();
         using var stub = new TempDir();
         var target = Target(dir);
-        var xdgHome = Path.GetDirectoryName(Path.GetDirectoryName(target.ConfigPath)!)!;
         Write(target.ConfigPath, "{\"schema_version\":1,\"mcpServers\":{\"other\":{\"type\":\"stdio\",\"command\":\"other\"}}}\n");
         var managed = target.GetCommandPath("list-contexts");
         Write(managed, TemplateRenderer.Render("list-contexts", target));
 
         NewMuseInstaller(dir.Path, StubMuse(stub)).Uninstall("muse");
 
-        Assert.Equal([xdgHome, "mcp remove contextguru --user"], StubCalls(stub));
+        Assert.Equal(["mcp remove contextguru --user"], StubCalls(stub));
         Assert.False(File.Exists(managed));
     }
 
@@ -297,7 +375,7 @@ public class MuseInstallerTests
     }
 
     [Fact]
-    public void Muse_Install_PreservesProtectedWindowsAclOnRestore()
+    public void Muse_Install_PreservesProtectedWindowsAclOnConfigAndBackup()
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -314,15 +392,17 @@ public class MuseInstallerTests
         new FileInfo(target.ConfigPath).SetAccessControl(restricted);
         const string differentJson = """{"type":"stdio","command":"old","args":[],"env":{},"enabled":true,"source":"user"}""";
 
-        Assert.Throws<InstallerException>(() =>
-            NewMuseInstaller(dir.Path, StubMuse(stub, getExit: 0, getStdout: differentJson, removeDeletesServer: true, addExit: 1, addStderr: "add failed"))
-                .Install("muse"));
+        NewMuseInstaller(dir.Path, StubMuse(stub, getExit: 0, getStdout: differentJson, addWritesConfig: true)).Install("muse");
 
-        var restoredAcl = new FileInfo(target.ConfigPath).GetAccessControl(AccessControlSections.Access);
-        Assert.True(restoredAcl.AreAccessRulesProtected);
-        var rules = restoredAcl.GetAccessRules(includeExplicit: true, includeInherited: false, typeof(SecurityIdentifier));
-        var rule = Assert.Single(rules.Cast<FileSystemAccessRule>());
-        Assert.Equal(user, rule.IdentityReference);
+        var backup = Assert.Single(Backups(dir));
+        foreach (var path in new[] { target.ConfigPath, backup })
+        {
+            var acl = new FileInfo(path).GetAccessControl(AccessControlSections.Access);
+            Assert.True(acl.AreAccessRulesProtected);
+            var rules = acl.GetAccessRules(includeExplicit: true, includeInherited: false, typeof(SecurityIdentifier));
+            var rule = Assert.Single(rules.Cast<FileSystemAccessRule>());
+            Assert.Equal(user, rule.IdentityReference);
+        }
     }
 
     [Fact]
@@ -420,23 +500,45 @@ public class MuseInstallerTests
         Assert.Empty(Backups(dir));
     }
 
-    [Fact]
+    [Theory]
     [Trait("Category", "MuseCli")]
-    public void MuseCli_NativeSkill_IsDiscoveredAndShadowsSharedCopy()
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MuseCli_NativeSkill_ShadowsIsolatedSharedCopy_AndUninstallLeavesSharedCopy(bool sharedFirst)
     {
         using var dir = new TempDir();
         var target = Target(dir);
         var museDir = Path.GetDirectoryName(target.ConfigPath)!;
         var xdgHome = Path.GetDirectoryName(museDir)!;
         var museCmd = Path.Combine(RealMuseDir(), "muse.cmd");
-        var spec = new AgentCliSpec("muse", "Muse Code CLI", ["muse.cmd"], "XDG_CONFIG_HOME");
+        var sharedSkill = Path.Combine(dir.Path, ".agents", "skills", "cg-save-context", "SKILL.md");
+        const string sharedContent = "---\nname: cg-save-context\ndescription: Isolated shared Codex skill.\n---\nshared body\n";
 
-        NewMuseInstaller(dir.Path, RealMuseDir()).Install("muse");
+        var installer = NewMuseInstaller(dir.Path, RealMuseDir());
+        if (sharedFirst)
+        {
+            Write(sharedSkill, sharedContent);
+            installer.Install("muse");
+        }
+        else
+        {
+            installer.Install("muse");
+            Write(sharedSkill, sharedContent);
+        }
 
-        var (code, stdout, _) = AgentCli.RunIn(spec, museCmd, xdgHome, museDir, "skills", "inspect", "cg-save-context", "--json");
+        var (code, stdout, _) = RunMuseWithIsolatedHome(museCmd, xdgHome, dir.Path, museDir, "skills", "inspect", "cg-save-context", "--json");
         Assert.Equal(0, code);
         var skill = JsonNode.Parse(stdout)!["skill"]!.AsObject();
         Assert.Equal("$CONFIG_DIR/skills/cg-save-context/SKILL.md", skill["path"]!.GetValue<string>());
-        Assert.Equal("on", skill["activation"]!.GetValue<string>());
+        Assert.Equal("Run ContextGuru save-context.", skill["description"]!.GetValue<string>());
+
+        installer.Uninstall("muse");
+        Assert.Equal(sharedContent, File.ReadAllText(sharedSkill));
+
+        var (afterCode, afterStdout, _) = RunMuseWithIsolatedHome(museCmd, xdgHome, dir.Path, museDir, "skills", "inspect", "cg-save-context", "--json");
+        Assert.Equal(0, afterCode);
+        var afterSkill = JsonNode.Parse(afterStdout)!["skill"]!.AsObject();
+        Assert.Equal("$HOME/.agents/skills/cg-save-context/SKILL.md", afterSkill["path"]!.GetValue<string>());
+        Assert.Equal("Isolated shared Codex skill.", afterSkill["description"]!.GetValue<string>());
     }
 }
