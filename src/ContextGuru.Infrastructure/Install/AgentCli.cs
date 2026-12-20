@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Security.AccessControl;
 using ContextGuru.Core.Install;
 
 namespace ContextGuru.Infrastructure.Install;
@@ -31,13 +32,16 @@ internal static class AgentCli
             : $"Could not find {spec.Command} on the PATH. Install the {spec.DisplayName} and try again.");
     }
 
+    static readonly TimeSpan ProcessTimeout = TimeSpan.FromSeconds(30);
+    const int MaxOutputChars = 1024 * 1024;
+
     // The CLI rewrites the config itself. Take a backup first and drop it if the config equals it afterwards (a no-op or a failed run).
     internal static void RunWithBackup(string configPath, Action run)
     {
         var backup = Path.Exists(configPath) ? AtomicFileWriter.FreeBackupName(configPath) : null;
         if (backup is not null)
         {
-            File.Copy(configPath, backup);
+            CopyWithPermissions(configPath, backup);
         }
         try
         {
@@ -47,11 +51,28 @@ internal static class AgentCli
         {
             if (backup is not null && AtomicFileWriter.ReadBytes(configPath) is { } after && after.AsSpan().SequenceEqual(File.ReadAllBytes(backup)))
             {
-                // File.Copy keeps a read-only attribute, which would make the delete fail.
+                // Keep delete working even if the source carried the read-only attribute.
                 File.SetAttributes(backup, FileAttributes.Normal);
                 File.Delete(backup);
             }
         }
+    }
+
+    static void CopyWithPermissions(string sourcePath, string destinationPath)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var sourceInfo = new FileInfo(sourcePath);
+            var sourceAcl = sourceInfo.GetAccessControl(AccessControlSections.Access);
+            var security = new FileSecurity();
+            security.SetSecurityDescriptorBinaryForm(sourceAcl.GetSecurityDescriptorBinaryForm(), AccessControlSections.Access);
+            using var source = File.OpenRead(sourcePath);
+            using var destination = new FileInfo(destinationPath).Create(
+                FileMode.CreateNew, FileSystemRights.WriteData, FileShare.None, 4096, FileOptions.None, security);
+            source.CopyTo(destination);
+            return;
+        }
+        File.Copy(sourcePath, destinationPath);
     }
 
     internal static void RunChecked(AgentCliSpec spec, string cliPath, string home, params string[] args) =>
@@ -104,10 +125,34 @@ internal static class AgentCli
         using (process)
         {
             process.StandardInput.Close();
-            var stdout = process.StandardOutput.ReadToEndAsync();
-            var stderr = process.StandardError.ReadToEndAsync();
-            process.WaitForExit();
+            var stdout = ReadBoundedAsync(process.StandardOutput);
+            var stderr = ReadBoundedAsync(process.StandardError);
+            if (!process.WaitForExit((int)ProcessTimeout.TotalMilliseconds))
+            {
+                process.Kill(entireProcessTree: true);
+                throw new InstallerException($"Timed out waiting for {spec.Command}.");
+            }
             return (process.ExitCode, stdout.GetAwaiter().GetResult(), stderr.GetAwaiter().GetResult());
         }
+    }
+
+    static async Task<string> ReadBoundedAsync(StreamReader reader)
+    {
+        var buffer = new char[4096];
+        var result = new System.Text.StringBuilder();
+        while (true)
+        {
+            var read = await reader.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false);
+            if (read == 0)
+            {
+                break;
+            }
+            var remaining = MaxOutputChars - result.Length;
+            if (remaining > 0)
+            {
+                result.Append(buffer, 0, Math.Min(read, remaining));
+            }
+        }
+        return result.ToString();
     }
 }

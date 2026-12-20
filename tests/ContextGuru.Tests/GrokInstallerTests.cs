@@ -1,3 +1,5 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
 using ContextGuru.Core.Install;
 using ContextGuru.Infrastructure.Install;
 using ContextGuru.Install;
@@ -7,8 +9,6 @@ namespace ContextGuru.Tests;
 // Every Grok install and uninstall test uses a TempDir as the base folder, so no real agent configuration is touched.
 public class GrokInstallerTests
 {
-    static readonly DateTime Old = new(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-
     static AgentTarget Target(TempDir dir) => AgentTargets.For("grok", dir.Path);
 
     static AgentInstaller NewGrokInstaller(string baseFolder, string grokSearchPath) =>
@@ -23,14 +23,6 @@ public class GrokInstallerTests
     static string[] Files(TempDir dir) => Directory.GetFiles(dir.Path, "*", SearchOption.AllDirectories);
 
     static string[] Backups(TempDir dir) => Files(dir).Where(f => f.Contains(".bak")).Order().ToArray();
-
-    static void AgeFiles(TempDir dir)
-    {
-        foreach (var f in Files(dir))
-        {
-            File.SetLastWriteTimeUtc(f, Old);
-        }
-    }
 
     static (int Code, string Output, string Error) RunInstaller(TempDir dir, params string[] args)
     {
@@ -251,7 +243,6 @@ public class GrokInstallerTests
         Assert.Contains("command = \"contextguru\"", text);
         Assert.Empty(Backups(dir));
 
-        AgeFiles(dir);
         installer.Install("grok");
 
         Assert.Equal(firstBytes, File.ReadAllBytes(target.ConfigPath));
@@ -264,25 +255,40 @@ public class GrokInstallerTests
 
     [Fact]
     [Trait("Category", "GrokCli")]
-    public void GrokCli_InstallThenUninstall_PreservesOtherServers_AndHandlesMissingServer()
+    public void GrokCli_InstallThenUninstall_PreservesOtherServers_RetainsBackups_AndHandlesMissingServer()
     {
         using var dir = new TempDir();
         var target = Target(dir);
-        Write(target.ConfigPath, "[mcp_servers.other]\ncommand = \"other\"\nargs = []\n");
+        const string initial = "[mcp_servers.other]\ncommand = \"other\"\nargs = []\n";
+        Write(target.ConfigPath, initial);
+        var originalBytes = File.ReadAllBytes(target.ConfigPath);
         var installer = NewGrokInstaller(dir.Path, RealGrokDir());
 
         installer.Install("grok");
-        Assert.Contains("[mcp_servers.other]", File.ReadAllText(target.ConfigPath));
-        Assert.Contains("[mcp_servers.contextguru]", File.ReadAllText(target.ConfigPath));
+        var afterInstall = File.ReadAllText(target.ConfigPath);
+        Assert.Contains("[mcp_servers.other]", afterInstall);
+        Assert.Contains("command = \"other\"", afterInstall);
+        Assert.Contains("args = []", afterInstall);
+        Assert.Contains("[mcp_servers.contextguru]", afterInstall);
+        var installBackups = Backups(dir);
+        Assert.Single(installBackups);
+        Assert.Equal(originalBytes, File.ReadAllBytes(installBackups[0]));
 
+        var beforeUninstallBytes = File.ReadAllBytes(target.ConfigPath);
         installer.Uninstall("grok");
         var afterRemove = File.ReadAllText(target.ConfigPath);
         Assert.Contains("[mcp_servers.other]", afterRemove);
+        Assert.Contains("command = \"other\"", afterRemove);
+        Assert.Contains("args = []", afterRemove);
         Assert.DoesNotContain("[mcp_servers.contextguru]", afterRemove);
+        var uninstallBackups = Backups(dir);
+        Assert.Equal(2, uninstallBackups.Length);
+        Assert.Contains(uninstallBackups, b => File.ReadAllBytes(b).SequenceEqual(beforeUninstallBytes));
 
-        // Removing again when already absent must succeed.
+        // Removing again when already absent must succeed without adding another backup.
         installer.Uninstall("grok");
-        Assert.Contains("[mcp_servers.other]", File.ReadAllText(target.ConfigPath));
+        Assert.Equal(2, Backups(dir).Length);
+        Assert.Contains("command = \"other\"", File.ReadAllText(target.ConfigPath));
     }
 
     [Fact]
@@ -307,14 +313,48 @@ public class GrokInstallerTests
     {
         using var dir = new TempDir();
         var claudeTarget = AgentTargets.For("claude", dir.Path);
+        var grokTarget = Target(dir);
+        var grokHome = Path.GetDirectoryName(grokTarget.ConfigPath)!;
+        var grokExe = Path.Combine(RealGrokDir(), "grok.exe");
         new AgentInstaller(dir.Path).Install("claude");
         var claudeBytes = File.ReadAllBytes(claudeTarget.ConfigPath);
 
         var grokInstaller = NewGrokInstaller(dir.Path, RealGrokDir());
         grokInstaller.Install("grok");
         Assert.Equal(claudeBytes, File.ReadAllBytes(claudeTarget.ConfigPath));
+        var (listCode, listStdout, _) = AgentCli.Run(
+            new AgentCliSpec("grok", "Grok Build CLI", ["grok.exe"], "GROK_HOME"), grokExe, grokHome, "mcp", "list");
+        Assert.Equal(0, listCode);
+        Assert.Single(listStdout.Split('\n', StringSplitOptions.RemoveEmptyEntries), l => l.Contains("contextguru", StringComparison.Ordinal));
 
         grokInstaller.Uninstall("grok");
         Assert.Equal(claudeBytes, File.ReadAllBytes(claudeTarget.ConfigPath));
+    }
+
+    [Fact]
+    public void Grok_Install_PreservesProtectedWindowsAclOnBackup()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        using var dir = new TempDir();
+        using var stub = new TempDir();
+        var target = Target(dir);
+        Write(target.ConfigPath, "[mcp_servers.other]\ncommand = \"other\"\n");
+        var user = WindowsIdentity.GetCurrent().User!;
+        var restricted = new FileSecurity();
+        restricted.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        restricted.AddAccessRule(new FileSystemAccessRule(user, FileSystemRights.FullControl, AccessControlType.Allow));
+        new FileInfo(target.ConfigPath).SetAccessControl(restricted);
+
+        NewGrokInstaller(dir.Path, StubGrok(stub)).Install("grok");
+
+        var backup = Assert.Single(Backups(dir));
+        var backupAcl = new FileInfo(backup).GetAccessControl(AccessControlSections.Access);
+        Assert.True(backupAcl.AreAccessRulesProtected);
+        var rules = backupAcl.GetAccessRules(includeExplicit: true, includeInherited: false, typeof(SecurityIdentifier));
+        var rule = Assert.Single(rules.Cast<FileSystemAccessRule>());
+        Assert.Equal(user, rule.IdentityReference);
     }
 }
