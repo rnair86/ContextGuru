@@ -1,0 +1,48 @@
+Muse Code CLI Probe Summary (2026-12-20T01:01Z - 01:03Z)
+Environment: Windows, Muse Code 1.5.1 (1.5.1-R11278.1) at %LOCALAPPDATA%\Programs\muse\muse.cmd
+Isolation: XDG_CONFIG_HOME redirected to throwaway directory under %TEMP%\muse-probe-<id>
+Real config (%USERPROFILE%\.config\muse\settings.json) SHA-256:
+  BEFORE: F70BDD484BF27F3C6FFC42F8039F05952143BDE46BA0451F40FAD70A16605E5F
+  AFTER:  F70BDD484BF27F3C6FFC42F8039F05952143BDE46BA0451F40FAD70A16605E5F
+
+1. muse mcp get contextguru --json --user
+   EXIT=2
+   unknown muse mcp get option `--user`; see muse mcp get --help
+
+2. muse mcp get contextguru --json (absent)
+   EXIT=1
+   {"error":{"kind":"not_found","name":"contextguru"}}
+
+3. muse mcp remove contextguru --user (no file)
+   EXIT=0
+   No MCP server named `contextguru`; nothing to remove.
+
+4. muse mcp add contextguru --user -- contextguru (fresh)
+   EXIT=0
+   settings.json:
+   {"mcpServers":{"contextguru":{"type":"stdio","command":"contextguru"}},"schema_version":1}
+
+5. muse mcp get contextguru --json (present)
+   EXIT=0
+   {"name":"contextguru","status":"enabled","enabled":true,"required":false,"type":"stdio","command":"contextguru","args":[],"env":{},"framing":"auto","cwd":null,"url":null,"headers":{},"startup_timeout_sec":30.0,"tool_timeout_sec":300.0,"enabled_tools":null,"disabled_tools":null,"source":"user","token":[],"auth":"none","remove_hint":"muse mcp remove contextguru"}
+
+6. muse mcp add contextguru --user -- contextguru (duplicate)
+   EXIT=1
+   MCP server `contextguru` already exists in user settings; refusing to replace it.
+
+7. muse mcp add contextguru --user -- contextguru (malformed JSON)
+   EXIT=1
+   MCP configuration in <temp>\muse\settings.json is not valid JSON; fix it by hand before running muse mcp commands (file unchanged).
+
+8. muse mcp get contextguru --json (malformed JSON)
+   EXIT=1
+   {"error":{"kind":"mcp_configuration_fault","source":"<temp>\\muse\\settings.json","failure":"invalid_json","server":null,"field":null}}
+
+9. muse mcp remove contextguru --user (present)
+   EXIT=0
+   Removed MCP server `contextguru` from user settings.
+
+10. muse skills inspect cg-save-context --json (with both $HOME/.agents/skills and $XDG_CONFIG_HOME/muse/skills)
+    EXIT=0
+    path: "$CONFIG_DIR/skills/cg-save-context/SKILL.md", activation: "on"
+    diagnostics: skill-shadowed for $HOME/.agents/skills/cg-save-context/SKILL.md

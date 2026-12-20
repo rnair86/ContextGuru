@@ -1,0 +1,28 @@
+Build started 12/19/2026 8:48:34 PM.
+Test run for D:\Projects\ContextGuru\.worktrees\49-muse-install\tests\ContextGuru.Tests\bin\Release\net10.0\ContextGuru.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.2 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.4+50e68bbb8b (64-bit .NET 10.0.16)
+[xUnit.net 00:00:00.14]   Discovering: ContextGuru.Tests
+[xUnit.net 00:00:00.32]   Discovered:  ContextGuru.Tests
+[xUnit.net 00:00:00.36]   Starting:    ContextGuru.Tests
+  Passed ContextGuru.Tests.MuseInstallerTests.MuseCli_Install_WhenDifferentArgs_ReplacesEntry [4 s]
+  Passed ContextGuru.Tests.MuseInstallerTests.MuseCli_NativeSkill_ShadowsIsolatedSharedCopy_AndUninstallLeavesSharedCopy(sharedFirst: False) [13 s]
+  Passed ContextGuru.Tests.MuseInstallerTests.MuseCli_NativeSkill_ShadowsIsolatedSharedCopy_AndUninstallLeavesSharedCopy(sharedFirst: True) [14 s]
+  Passed ContextGuru.Tests.MuseInstallerTests.MuseCli_Install_RegistersServer_IsIdempotent_AndDropsBackup [2 s]
+  Passed ContextGuru.Tests.MuseInstallerTests.MuseCli_InstallThenUninstall_PreservesOtherServers_AndHandlesMissingServer [2 s]
+[xUnit.net 00:00:38.01]   Finished:    ContextGuru.Tests
+  Passed ContextGuru.Tests.MuseInstallerTests.MuseCli_Install_MalformedConfig_FailsAndLeavesFileUntouched [756 ms]
+
+Test Run Successful.
+Total tests: 6
+     Passed: 6
+ Total time: 38.7411 Seconds
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:39.77

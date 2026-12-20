@@ -1,0 +1,17 @@
+D:\Projects\ContextGuru\.worktrees\review-unregister\tests\ContextGuru.Tests\ContextGuru.Tests.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg
+D:\Projects\ContextGuru\.worktrees\review-unregister\src\ContextGuru\ContextGuru.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg [D:\Projects\ContextGuru\.worktrees\review-unregister\tests\ContextGuru.Tests\ContextGuru.Tests.csproj]
+D:\Projects\ContextGuru\.worktrees\review-unregister\tests\ContextGuru.Tests\ContextGuru.Tests.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-mr7c-36pq-2g89
+D:\Projects\ContextGuru\.worktrees\review-unregister\src\ContextGuru\ContextGuru.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-mr7c-36pq-2g89 [D:\Projects\ContextGuru\.worktrees\review-unregister\tests\ContextGuru.Tests\ContextGuru.Tests.csproj]
+D:\Projects\ContextGuru\.worktrees\review-unregister\tests\ContextGuru.Tests\ContextGuru.Tests.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg
+D:\Projects\ContextGuru\.worktrees\review-unregister\tests\ContextGuru.Tests\ContextGuru.Tests.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-mr7c-36pq-2g89
+D:\Projects\ContextGuru\.worktrees\review-unregister\src\ContextGuru\ContextGuru.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg
+D:\Projects\ContextGuru\.worktrees\review-unregister\src\ContextGuru\ContextGuru.csproj : warning NU1903: Package 'System.Text.Json' 11.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-mr7c-36pq-2g89
+Test run for D:\Projects\ContextGuru\.worktrees\review-unregister\tests\ContextGuru.Tests\bin\Release\net10.0\ContextGuru.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.2 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.45]     ContextGuru.Tests.MuseInstallerTests.Muse_Uninstall_CallsCliRemoveWithUserFlag_AndRemovesMarkedSkills [FAIL]
+[xUnit.net 00:00:00.47]     ContextGuru.Tests.MuseInstallerTests.Muse_Uninstall_CliFailure_ThrowsAndLeavesSkills [FAIL]
+
+Failed!  - Failed:     2, Passed:     0, Skipped:     0, Total:     2, Duration: 70 ms - ContextGuru.Tests.dll (net10.0)
