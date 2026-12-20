@@ -159,9 +159,9 @@ public sealed class MuseCliConfigRegistrar : IAgentConfigRegistrar
             if (type is "http" or "streamable-http" or "streamable_http" or "sse")
             {
                 if (AsString(obj["url"]) is not { Length: > 0 }
-                    || (obj["enabled"] is not null && (obj["enabled"] is not JsonValue httpEnabled || !httpEnabled.TryGetValue(out bool _)))
-                    || (obj["source"] is not null && AsString(obj["source"]) is null)
-                    || (obj["required"] is not null && (obj["required"] is not JsonValue httpReq || !httpReq.TryGetValue(out bool _))))
+                    || (obj.TryGetPropertyValue("enabled", out var httpEnabledNode) && (httpEnabledNode is not JsonValue httpEnabled || !httpEnabled.TryGetValue(out bool _)))
+                    || (obj.TryGetPropertyValue("source", out var httpSourceNode) && AsString(httpSourceNode) is null)
+                    || (obj.TryGetPropertyValue("required", out var httpReqNode) && (httpReqNode is not JsonValue httpReq || !httpReq.TryGetValue(out bool _))))
                 {
                     throw Unreadable();
                 }
@@ -181,9 +181,9 @@ public sealed class MuseCliConfigRegistrar : IAgentConfigRegistrar
                 throw Unreadable();
             }
             var required = false;
-            if (obj["required"] is not null)
+            if (obj.TryGetPropertyValue("required", out var requiredNode))
             {
-                if (obj["required"] is not JsonValue requiredValue || !requiredValue.TryGetValue(out required))
+                if (requiredNode is not JsonValue requiredValue || !requiredValue.TryGetValue(out required))
                 {
                     throw Unreadable();
                 }

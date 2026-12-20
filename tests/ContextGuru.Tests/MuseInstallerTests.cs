@@ -108,13 +108,13 @@ public class MuseInstallerTests
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         try
         {
-            var stdoutTask = process.StandardOutput.ReadToEndAsync(cts.Token);
-            var stderrTask = process.StandardError.ReadToEndAsync(cts.Token);
+            var stdoutTask = ReadBoundedAsync(museCmd, process.StandardOutput, cts.Token);
+            var stderrTask = ReadBoundedAsync(museCmd, process.StandardError, cts.Token);
             var waitTask = process.WaitForExitAsync(cts.Token);
             Task.WhenAll(stdoutTask, stderrTask, waitTask).GetAwaiter().GetResult();
             return (process.ExitCode, stdoutTask.GetAwaiter().GetResult(), stderrTask.GetAwaiter().GetResult());
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException)
         {
             try
             {
@@ -124,7 +124,31 @@ public class MuseInstallerTests
             {
                 // Process already exited before termination.
             }
-            throw new TimeoutException($"Timed out waiting for {museCmd}.");
+            if (ex is OperationCanceledException)
+            {
+                throw new TimeoutException($"Timed out waiting for {museCmd}.");
+            }
+            throw;
+        }
+    }
+
+    static async Task<string> ReadBoundedAsync(string command, StreamReader reader, CancellationToken ct)
+    {
+        const int maxChars = 1024 * 1024;
+        var buffer = new char[4096];
+        var result = new System.Text.StringBuilder();
+        while (true)
+        {
+            var read = await reader.ReadAsync(buffer.AsMemory(0, buffer.Length), ct).ConfigureAwait(false);
+            if (read == 0)
+            {
+                return result.ToString();
+            }
+            if (result.Length + read > maxChars)
+            {
+                throw new InvalidOperationException($"{command} produced more than {maxChars} characters of output.");
+            }
+            result.Append(buffer, 0, read);
         }
     }
 
@@ -291,7 +315,11 @@ public class MuseInstallerTests
     [InlineData("""{"type":"http","url":""}""")]
     [InlineData("""{"type":"http","url":"https://example.com","enabled":"yes"}""")]
     [InlineData("""{"type":"http","url":"https://example.com","required":"yes"}""")]
+    [InlineData("""{"type":"http","url":"https://example.com","enabled":null}""")]
+    [InlineData("""{"type":"http","url":"https://example.com","source":null}""")]
+    [InlineData("""{"type":"http","url":"https://example.com","required":null}""")]
     [InlineData("""{"type":"stdio","command":"contextguru","args":[],"env":{},"enabled":true,"required":"yes","source":"user"}""")]
+    [InlineData("""{"type":"stdio","command":"contextguru","args":[],"env":{},"enabled":true,"required":null,"source":"user"}""")]
     [InlineData("""{"type":"stdio","command":"contextguru"}""")]
     [InlineData("""{"type":"stdio","command":"contextguru","args":[],"env":{},"enabled":"yes","source":"user"}""")]
     public void Muse_Install_WhenGetReturnsUnreadableOutput_ThrowsWithoutCallingAdd(string getJson)
