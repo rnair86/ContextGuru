@@ -1,0 +1,7 @@
+Test run for D:\Projects\ContextGuru\.worktrees\48-grok-install\tests\ContextGuru.Tests\bin\Release\net10.0\ContextGuru.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.2 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     4, Skipped:     0, Total:     4, Duration: 5 s - ContextGuru.Tests.dll (net10.0)

@@ -1,0 +1,14 @@
+Added stdio MCP server 'contextguru' with command: contextguru to user config
+File modified: $GROK_HOME/config.toml
+--- config.toml ---
+[mcp_servers.contextguru]
+command = "contextguru"
+args = []
+enabled = true
+--- mcp list ---
+  contextguru: contextguru
+--- mcp remove (missing after first remove) ---
+Removed MCP server 'contextguru' from user config
+File modified: $GROK_HOME/config.toml
+No MCP server named 'contextguru' in user or project config
+remove-missing exit=1

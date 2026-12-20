@@ -1,0 +1,33 @@
+=== 1. grok inspect BEFORE add (throwaway GROK_HOME) ===
+  Environment
+  └ Version: 1.0.112 [unknown]
+  └ CWD: C:\Users\rohit\AppData\Local\Temp\cg-grok-probe-48\cwd
+  └ Project trusted: no
+  Skills:
+  └ cg-get-context                        user
+  └ cg-list-contexts                      user
+  └ cg-remove-context                     user
+  └ cg-save-context                       user
+  MCP Servers (4)
+  └ context7 (http)      plugin: context7
+  └ contextguru (stdio)  ~/.claude.json [claude]
+  └ github (http)        ~/.claude.json [claude]
+
+=== 2. grok mcp add contextguru -- contextguru ===
+Added stdio MCP server 'contextguru' with command: contextguru to user config
+File modified: $GROK_HOME/config.toml
+
+=== 3. grok inspect AFTER add (throwaway GROK_HOME) ===
+  MCP Servers (4)
+  └ contextguru (stdio)  config
+  └ context7 (http)      plugin: context7
+  Config Sources
+  └ User: C:\Users\rohit\AppData\Local\Temp\cg-grok-probe-48\coex-check2\config.toml
+  └ Project: (none)
+
+=== 4. grok mcp list-tools contextguru ===
+Tools for contextguru (4):
+- get_context (name, projectPath)
+- list_contexts (projectPath)
+- remove_context (name, projectPath)
+- save_context (summary, body, name, agent, projectPath)
