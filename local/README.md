@@ -5,7 +5,7 @@ Windows PowerShell 7.4+ scripts for local validation, packaging, and global `.NE
 
 ## Interface
 - `[build.ps1]` (`pwsh -File local/build.ps1`): Runs the full local verification pipeline against `ContextGuru.slnx` in four sequential steps: `dotnet restore ContextGuru.slnx`, `dotnet build ContextGuru.slnx -c Release`, `dotnet test ContextGuru.slnx -c Release --no-build`, and `dotnet format ContextGuru.slnx --verify-no-changes`.
-- `[install.ps1]` (`pwsh -File local/install.ps1`): Runs `[build.ps1]`, resolves the package version (`[install.ps1:$version]`) via `dotnet msbuild src/ContextGuru -getProperty:Version`, packs `src/ContextGuru` in Release configuration to `[install.ps1:$nupkg]` (`local/nupkg`), replaces any existing global `ContextGuru` tool installation from that local source, runs `contextguru --doctor`, and prints `contextguru install --agent` commands for `claude`, `codex`, and `cursor`.
+- `[install.ps1]` (`pwsh -File local/install.ps1`): Runs `[build.ps1]`, resolves the package version (`[install.ps1:$version]`) via `dotnet msbuild src/ContextGuru -getProperty:Version`, packs `src/ContextGuru` in Release configuration to `[install.ps1:$nupkg]` (`local/nupkg`), replaces any existing global `ContextGuru` tool installation from that local source, runs `contextguru --doctor`, and prints `contextguru install --agent` commands for `claude`, `codex`, `cursor`, `antigravity`, `opencode`, `grok`, and `muse`.
 - Subdirectories: None tracked (`local/nupkg/` is gitignored pack output).
 
 ## Invariants

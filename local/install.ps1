@@ -23,7 +23,7 @@ try {
 
     Write-Host ''
     Write-Host 'Register the tool with each agent you use:'
-    foreach ($agent in 'claude', 'codex', 'cursor') {
+    foreach ($agent in 'claude', 'codex', 'cursor', 'antigravity', 'opencode', 'grok', 'muse') {
         Write-Host "  contextguru install --agent $agent"
     }
 }
