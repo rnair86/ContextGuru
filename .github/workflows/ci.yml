@@ -27,8 +27,9 @@ jobs:
         with:
           global-json-file: global.json
 
+      # Directory.Build.props keeps NuGet audit findings as warnings locally; CI fails on high and critical.
       - name: Restore
-        run: dotnet restore ContextGuru.slnx
+        run: dotnet restore ContextGuru.slnx "-p:WarningsNotAsErrors=NU1901%3BNU1902"
 
       - name: Build
         run: dotnet build ContextGuru.slnx -c Release --no-restore
@@ -41,3 +42,16 @@ jobs:
 
       - name: Pack tool
         run: dotnet pack src/ContextGuru -c Release --no-build -o artifacts/nupkg
+
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@v5.0.1
+        with:
+          fail-on-severity: high
