@@ -25,7 +25,8 @@ try {
     dotnet tool install ContextGuru --version $version --source $feed --tool-path $toolPath
     Write-Host "PASS: pack and isolated tool install ($version)"
 
-    $env:CONTEXTGURU_DB = Join-Path $tempRoot 'isolated.db'
+    $isolatedDbPath = Join-Path $tempRoot 'isolated.db'
+    $env:CONTEXTGURU_DB = $isolatedDbPath
     $contextguru = Join-Path $toolPath 'contextguru.exe'
     $previousNativePreference = $PSNativeCommandUseErrorActionPreference
     $PSNativeCommandUseErrorActionPreference = $false
@@ -42,6 +43,10 @@ try {
     }
     if ($doctorText -notmatch [regex]::Escape("version: $version")) {
         throw "Installed contextguru --doctor output does not contain 'version: $version'. Output: $doctorText"
+    }
+    $expectedDbPath = [System.IO.Path]::GetFullPath($isolatedDbPath)
+    if ($doctorText -notmatch [regex]::Escape("database path: $expectedDbPath")) {
+        throw "Installed contextguru --doctor output does not contain 'database path: $expectedDbPath'. Output: $doctorText"
     }
     if ($doctorText -notmatch [regex]::Escape('write test: skipped')) {
         throw "Installed contextguru --doctor output does not contain 'write test: skipped'. Output: $doctorText"
@@ -69,8 +74,12 @@ finally {
     else {
         Remove-Item -LiteralPath 'Env:CONTEXTGURU_DB' -ErrorAction SilentlyContinue
     }
-    if ($tempRoot -and (Test-Path -LiteralPath $tempRoot)) {
-        Remove-Item -LiteralPath $tempRoot -Recurse -Force
+    try {
+        if ($tempRoot -and (Test-Path -LiteralPath $tempRoot)) {
+            Remove-Item -LiteralPath $tempRoot -Recurse -Force
+        }
     }
-    Pop-Location
+    finally {
+        Pop-Location
+    }
 }
