@@ -24,3 +24,10 @@ public sealed record AgentDetection(string Agent, AgentEvidenceKind Kind, string
 {
     public bool IsDetected => Kind is AgentEvidenceKind.Cli or AgentEvidenceKind.Config;
 }
+
+/// <summary>Read-only preview of what installing ContextGuru for one detected agent would touch.</summary>
+public sealed record AgentInstallPreview(
+    AgentDetection Detection,
+    string? ConfigPath,
+    IReadOnlyList<string> CommandPaths,
+    string? Warning = null);
