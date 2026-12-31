@@ -875,6 +875,7 @@ public sealed partial class StdioToolTests : IAsyncLifetime
         Assert.Contains("## Git revision (v1)", body, StringComparison.Ordinal);
         Assert.Contains($"- Commit: {commit}", body, StringComparison.Ordinal);
         Assert.Contains("- Branch: main", body, StringComparison.Ordinal);
+        Assert.Contains("- Changed paths: none", body, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -967,5 +968,76 @@ public sealed partial class StdioToolTests : IAsyncLifetime
         var body = Json(await Call("get_context", new() { ["name"] = "rev", ["projectPath"] = repoA })).GetProperty("body").GetString()!;
         Assert.Contains($"- Commit: {commitA}", body, StringComparison.Ordinal);
         Assert.DoesNotContain(commitB, body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SaveAndGet_WithStagedUnstagedUntrackedRenamedAndIgnored_DeduplicatesAndTracksRenameEndpoints()
+    {
+        var gitRepo = InitGitRepo("git-changed-paths");
+        File.WriteAllText(Path.Combine(gitRepo, ".gitignore"), "*.log\n");
+        File.WriteAllText(Path.Combine(gitRepo, "old.txt"), "before rename");
+        RunGit(gitRepo, "add", ".gitignore", "old.txt");
+        RunGit(gitRepo, "-c", "commit.gpgsign=false", "commit", "-m", "fixture");
+
+        File.WriteAllText(Path.Combine(gitRepo, "file.txt"), "staged");
+        RunGit(gitRepo, "add", "file.txt");
+        File.WriteAllText(Path.Combine(gitRepo, "file.txt"), "unstaged");
+        RunGit(gitRepo, "mv", "old.txt", "new.txt");
+        File.WriteAllText(Path.Combine(gitRepo, "untracked.txt"), "temp");
+        File.WriteAllText(Path.Combine(gitRepo, "ignored.log"), "do-not-include");
+
+        var save = Json(await Call("save_context", new() { ["summary"] = "changed paths", ["body"] = Valid, ["name"] = "rev", ["projectPath"] = gitRepo }));
+        Assert.Equal(JsonValueKind.Null, save.GetProperty("warning").ValueKind);
+
+        var body = Json(await Call("get_context", new() { ["name"] = "rev", ["projectPath"] = gitRepo })).GetProperty("body").GetString()!;
+        Assert.Contains("- Changed paths:", body, StringComparison.Ordinal);
+        Assert.Equal(1, CountOccurrences(body, "  - file.txt\n"));
+        Assert.Contains("  - old.txt", body, StringComparison.Ordinal);
+        Assert.Contains("  - new.txt", body, StringComparison.Ordinal);
+        Assert.Contains("  - untracked.txt", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("ignored.log", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("do-not-include", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SaveAndGet_WhenGitStatusFails_ReportsUnknownRatherThanClean()
+    {
+        var gitRepo = InitGitRepo("git-status-failed");
+        File.WriteAllText(Path.Combine(gitRepo, ".git", "index"), "not-a-valid-index");
+
+        var save = Json(await Call("save_context", new() { ["summary"] = "status failed", ["body"] = Valid, ["name"] = "rev", ["projectPath"] = gitRepo }));
+        Assert.Equal(JsonValueKind.Null, save.GetProperty("warning").ValueKind);
+
+        var body = Json(await Call("get_context", new() { ["name"] = "rev", ["projectPath"] = gitRepo })).GetProperty("body").GetString()!;
+        Assert.Contains("- Changed paths: unknown", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("- Changed paths: none", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SaveAndGet_WithSpacesAndUnicodeChangedPath_SurvivesRoundTrip()
+    {
+        var gitRepo = InitGitRepo("git-unicode-path");
+        var relative = "docs/caf\u00E9 notes \u65E5.txt";
+        var full = Path.Combine(gitRepo, "docs", "caf\u00E9 notes \u65E5.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllText(full, "hello");
+
+        var save = Json(await Call("save_context", new() { ["summary"] = "unicode path", ["body"] = Valid, ["name"] = "rev", ["projectPath"] = gitRepo }));
+        Assert.Equal(JsonValueKind.Null, save.GetProperty("warning").ValueKind);
+
+        var body = Json(await Call("get_context", new() { ["name"] = "rev", ["projectPath"] = gitRepo })).GetProperty("body").GetString()!;
+        Assert.Contains($"  - {relative}", body, StringComparison.Ordinal);
+    }
+
+    static int CountOccurrences(string text, string value)
+    {
+        var count = 0;
+        var index = 0;
+        while ((index = text.IndexOf(value, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += value.Length;
+        }
+        return count;
     }
 }

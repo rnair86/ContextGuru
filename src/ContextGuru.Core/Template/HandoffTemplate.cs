@@ -1,5 +1,7 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using ContextGuru.Core.Models;
+using ContextGuru.Core.Projects;
 
 namespace ContextGuru.Core.Template;
 
@@ -8,7 +10,9 @@ public static partial class HandoffTemplate
 {
     public const int MaxSummaryLength = 200;
     public const int MaxBodyLength = 20_000;
+    public const int MaxChangedPaths = 50;
     public const string GitRevisionHeading = "Git revision (v1)";
+    const string TruncatedPathsLine = "\n  - ... (truncated)";
 
     static readonly string[] Required = ["Goal", "Done", "Decisions", "Open tasks", "Next steps"];
     const string RequiredList = "Goal, Done, Decisions, Open tasks, Next steps";
@@ -93,10 +97,52 @@ public static partial class HandoffTemplate
     public static string BadNameMessage(string name) =>
         $"Name \"{name}\" is not valid. Use lower-case letters, digits, \"-\" and \"_\", starting with a letter or digit, up to 64 characters.";
 
-    public static string FormatGitRevision(string commit, string? branch) =>
-        branch is null
-            ? $"## {GitRevisionHeading}\n- Commit: {commit}"
-            : $"## {GitRevisionHeading}\n- Commit: {commit}\n- Branch: {branch}";
+    public static string FormatGitRevision(string commit, string? branch, GitChangedPaths? changedPaths = null, int? maxLength = null)
+    {
+        var header = new StringBuilder();
+        header.Append("## ").Append(GitRevisionHeading).Append("\n- Commit: ").Append(commit);
+        if (branch is not null)
+        {
+            header.Append("\n- Branch: ").Append(branch);
+        }
+
+        if (changedPaths is null)
+        {
+            header.Append("\n- Changed paths: unknown");
+            return header.ToString();
+        }
+
+        if (changedPaths.Paths.Count == 0 && !changedPaths.Truncated)
+        {
+            header.Append("\n- Changed paths: none");
+            return header.ToString();
+        }
+
+        header.Append("\n- Changed paths:");
+        var limit = Math.Min(changedPaths.Paths.Count, MaxChangedPaths);
+        var truncated = changedPaths.Truncated || changedPaths.Paths.Count > MaxChangedPaths;
+        var builder = new StringBuilder(header.ToString());
+
+        for (var i = 0; i < limit; i++)
+        {
+            var entry = $"\n  - {changedPaths.Paths[i]}";
+            var isLastOverall = i == limit - 1 && !truncated;
+            var requiredWithEntry = builder.Length + entry.Length + (isLastOverall ? 0 : TruncatedPathsLine.Length);
+            if (maxLength is not null && requiredWithEntry > maxLength.Value)
+            {
+                truncated = true;
+                break;
+            }
+            builder.Append(entry);
+        }
+
+        if (truncated)
+        {
+            builder.Append(TruncatedPathsLine);
+        }
+
+        return builder.ToString();
+    }
 
     static string[] SplitLines(string text) => text.Split(["\r\n", "\n", "\r"], StringSplitOptions.None);
 

@@ -10,6 +10,7 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
     static readonly string[] WindowsFileNames = ["git.exe"];
     static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(2);
     const int MaxOutputChars = 4096;
+    const int MaxStatusOutputChars = 65_536;
     const string HeadsPrefix = "refs/heads/";
 
     static readonly string[] ClearedEnvironment =
@@ -51,7 +52,50 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
         var branch = fullRef is not null && fullRef.StartsWith(HeadsPrefix, StringComparison.Ordinal)
             ? fullRef[HeadsPrefix.Length..]
             : null;
-        return new GitRevision(commit, string.IsNullOrWhiteSpace(branch) ? null : branch);
+        var changedPaths = ReadChangedPaths(gitPath, projectPath, environment);
+        return new GitRevision(commit, string.IsNullOrWhiteSpace(branch) ? null : branch, changedPaths);
+    }
+
+    internal static GitChangedPaths? ParseStatus(string stdout)
+    {
+        if (stdout.Length == 0)
+        {
+            return new GitChangedPaths([]);
+        }
+        if (stdout[^1] != '\0')
+        {
+            return null;
+        }
+
+        var tokens = stdout.Split('\0');
+        var paths = new HashSet<string>(StringComparer.Ordinal);
+        // The last element after the trailing NUL is empty.
+        for (var i = 0; i < tokens.Length - 1; i++)
+        {
+            var entry = tokens[i];
+            if (entry.Length < 4 || entry[2] != ' ')
+            {
+                return null;
+            }
+            var path = entry[3..];
+            if (path.Length == 0)
+            {
+                return null;
+            }
+            paths.Add(path);
+
+            if (entry[0] is 'R' or 'C' || entry[1] is 'R' or 'C')
+            {
+                i++;
+                if (i >= tokens.Length - 1 || tokens[i].Length == 0)
+                {
+                    return null;
+                }
+                paths.Add(tokens[i]);
+            }
+        }
+
+        return new GitChangedPaths([.. paths.Order(StringComparer.Ordinal)]);
     }
 
     internal static string[] BuildArguments(params string[] commandArgs) =>
@@ -72,6 +116,34 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
             env["GIT_CEILING_DIRECTORIES"] = parent;
         }
         return env;
+    }
+
+    GitChangedPaths? ReadChangedPaths(string gitPath, string workingDirectory, IReadOnlyDictionary<string, string> environment)
+    {
+        var outputLimitExceeded = false;
+        try
+        {
+            var output = BoundedProcess.Run(
+                "git",
+                gitPath,
+                workingDirectory,
+                _timeout,
+                MaxStatusOutputChars,
+                BuildArguments("status", "--porcelain=v1", "-z", "-uall"),
+                environment,
+                ClearedEnvironment,
+                Encoding.UTF8,
+                onOutputLimitExceeded: _ => outputLimitExceeded = true);
+            return output.ExitCode == 0 ? ParseStatus(output.Stdout) : null;
+        }
+        catch (IOException) when (outputLimitExceeded)
+        {
+            return new GitChangedPaths([], Truncated: true);
+        }
+        catch (Exception e) when (e is Win32Exception or IOException or OperationCanceledException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     string? RunReadOnly(string gitPath, string workingDirectory, IReadOnlyDictionary<string, string> environment, params string[] commandArgs)

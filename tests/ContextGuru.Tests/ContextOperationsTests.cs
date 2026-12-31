@@ -316,6 +316,31 @@ public partial class ContextOperationsTests
     }
 
     [Fact]
+    public async Task Save_WithChangedPathsExceedingRemainingBodyBudget_TruncatesPathsWithoutOmittingCommit()
+    {
+        var store = new FakeContextStore();
+        var commit = new string('f', 40);
+        var paths = Enumerable.Range(0, 20).Select(i => $"very-long-changed-path-{i:D2}.txt").ToList();
+        var git = new FakeGitRevisionReader(new GitRevision(commit, "main", new GitChangedPaths(paths)));
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver(), git);
+        var headerWithMarker = HandoffTemplate.FormatGitRevision(commit, "main", new GitChangedPaths([], Truncated: true));
+        // Leave enough room for the header + a couple of paths + truncation marker, but not all 20 paths.
+        var bodyTarget = HandoffTemplate.MaxBodyLength - headerWithMarker.Length - 2 - 80;
+        var body = ValidBody + new string('x', bodyTarget - ValidBody.Length);
+
+        var outcome = await ops.SaveAsync("Summary", body, name: "auth", projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        Assert.Null(outcome.Value!.Warning);
+        var saved = store.SavedRecords["auth"].Body;
+        Assert.True(saved.Trim().Length <= HandoffTemplate.MaxBodyLength);
+        Assert.Contains($"- Commit: {commit}", saved, StringComparison.Ordinal);
+        Assert.Contains("  - very-long-changed-path-00.txt", saved, StringComparison.Ordinal);
+        Assert.Contains("  - ... (truncated)", saved, StringComparison.Ordinal);
+        Assert.DoesNotContain("  - very-long-changed-path-19.txt", saved, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Save_WhenCallerSuppliesReservedGitRevisionSection_ReturnsValidationError()
     {
         var store = new FakeContextStore();

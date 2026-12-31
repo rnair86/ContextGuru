@@ -229,4 +229,104 @@ public sealed class HandoffGitTests : IDisposable
     [InlineData("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
     public void IsFullCommitId_InvalidValues_ReturnsFalse(string value) =>
         Assert.False(HandoffGit.IsFullCommitId(value));
+
+    [Fact]
+    public void Read_CleanRepo_ReturnsEmptyChangedPaths()
+    {
+        var repo = InitRepo("clean-paths");
+        var reader = new HandoffGit();
+
+        var revision = reader.Read(repo);
+
+        Assert.NotNull(revision);
+        Assert.NotNull(revision.ChangedPaths);
+        Assert.Empty(revision.ChangedPaths.Paths);
+        Assert.False(revision.ChangedPaths.Truncated);
+    }
+
+    [Fact]
+    public void Read_WithStagedUnstagedUntrackedAndIgnored_DeduplicatesAndExcludesIgnored()
+    {
+        var repo = InitRepo("mixed-status");
+        File.WriteAllText(Path.Combine(repo, ".gitignore"), "*.log\n");
+        RunGit(repo, "add", ".gitignore");
+        RunGit(repo, "-c", "commit.gpgsign=false", "commit", "-m", "add gitignore");
+
+        // Staged + unstaged modification to the same file.
+        File.WriteAllText(Path.Combine(repo, "file.txt"), "staged");
+        RunGit(repo, "add", "file.txt");
+        File.WriteAllText(Path.Combine(repo, "file.txt"), "unstaged");
+
+        // Untracked file and ignored file.
+        File.WriteAllText(Path.Combine(repo, "new.txt"), "untracked");
+        File.WriteAllText(Path.Combine(repo, "ignored.log"), "secret");
+
+        var revision = new HandoffGit().Read(repo);
+
+        Assert.NotNull(revision);
+        Assert.NotNull(revision.ChangedPaths);
+        Assert.False(revision.ChangedPaths.Truncated);
+        Assert.Equal(["file.txt", "new.txt"], revision.ChangedPaths.Paths);
+    }
+
+    [Fact]
+    public void Read_WithRenamedFile_RecordsBothEndpoints()
+    {
+        var repo = InitRepo("renamed");
+        RunGit(repo, "mv", "file.txt", "moved.txt");
+
+        var revision = new HandoffGit().Read(repo);
+
+        Assert.NotNull(revision);
+        Assert.NotNull(revision.ChangedPaths);
+        Assert.Equal(["file.txt", "moved.txt"], revision.ChangedPaths.Paths);
+    }
+
+    [Fact]
+    public void Read_WithSpacesAndUnicodePaths_PreservesLiteralPaths()
+    {
+        var repo = InitRepo("unicode-paths");
+        var relative = "docs/caf\u00E9 notes \u65E5.txt";
+        var full = Path.Combine(repo, "docs", "caf\u00E9 notes \u65E5.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllText(full, "hello");
+
+        var revision = new HandoffGit().Read(repo);
+
+        Assert.NotNull(revision);
+        Assert.NotNull(revision.ChangedPaths);
+        Assert.Contains(relative, revision.ChangedPaths.Paths);
+    }
+
+    [Fact]
+    public void Read_WhenStatusFailsOnCorruptIndex_ReturnsNullChangedPaths()
+    {
+        var repo = InitRepo("corrupt-index");
+        File.WriteAllText(Path.Combine(repo, ".git", "index"), "not-a-valid-index");
+
+        var revision = new HandoffGit().Read(repo);
+
+        Assert.NotNull(revision);
+        Assert.Null(revision.ChangedPaths);
+    }
+
+    [Theory]
+    [InlineData("MM file.txt")]
+    [InlineData("bad")]
+    [InlineData("XX")]
+    [InlineData("R  new.txt\0")]
+    [InlineData("C  copy.txt\0")]
+    [InlineData("?? \0")]
+    public void ParseStatus_MalformedOutput_ReturnsNull(string stdout) =>
+        Assert.Null(HandoffGit.ParseStatus(stdout));
+
+    [Fact]
+    public void ParseStatus_DeduplicatesRepeatedAndRenameEndpoints()
+    {
+        var parsed = HandoffGit.ParseStatus("RM new.txt\0old.txt\0D  dup.txt\0?? dup.txt\0");
+
+        Assert.NotNull(parsed);
+        Assert.False(parsed.Truncated);
+        Assert.Equal(["dup.txt", "new.txt", "old.txt"], parsed.Paths);
+    }
 }

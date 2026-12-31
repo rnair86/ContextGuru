@@ -191,19 +191,83 @@ public class HandoffTemplateTests
         Assert.Empty(HandoffTemplate.Validate("s", Valid + "```\n## Git revision (v1)\n- Commit: abc\n```\n"));
 
     [Fact]
-    public void FormatGitRevision_WithBranch_IncludesCommitAndBranch()
+    public void FormatGitRevision_WithBranch_IncludesCommitAndBranchAndUnknownPaths()
     {
         var commit = new string('a', 40);
         var formatted = HandoffTemplate.FormatGitRevision(commit, "main");
-        Assert.Equal($"## Git revision (v1)\n- Commit: {commit}\n- Branch: main", formatted);
+        Assert.Equal($"## Git revision (v1)\n- Commit: {commit}\n- Branch: main\n- Changed paths: unknown", formatted);
     }
 
     [Fact]
-    public void FormatGitRevision_DetachedHead_IncludesOnlyCommit()
+    public void FormatGitRevision_DetachedHead_IncludesOnlyCommitAndUnknownPaths()
     {
         var commit = new string('b', 40);
         var formatted = HandoffTemplate.FormatGitRevision(commit, null);
-        Assert.Equal($"## Git revision (v1)\n- Commit: {commit}", formatted);
+        Assert.Equal($"## Git revision (v1)\n- Commit: {commit}\n- Changed paths: unknown", formatted);
+    }
+
+    [Fact]
+    public void FormatGitRevision_WithEmptyChangedPaths_ReportsNone()
+    {
+        var commit = new string('c', 40);
+        var formatted = HandoffTemplate.FormatGitRevision(commit, "main", new ContextGuru.Core.Projects.GitChangedPaths([]));
+        Assert.Equal($"## Git revision (v1)\n- Commit: {commit}\n- Branch: main\n- Changed paths: none", formatted);
+    }
+
+    [Fact]
+    public void FormatGitRevision_WithChangedPaths_ListsPaths()
+    {
+        var commit = new string('d', 40);
+        var formatted = HandoffTemplate.FormatGitRevision(
+            commit,
+            "main",
+            new ContextGuru.Core.Projects.GitChangedPaths(["a.txt", "dir/file with spaces.txt"]));
+        Assert.Equal(
+            $"## Git revision (v1)\n- Commit: {commit}\n- Branch: main\n- Changed paths:\n  - a.txt\n  - dir/file with spaces.txt",
+            formatted);
+    }
+
+    [Fact]
+    public void FormatGitRevision_WithMoreThanMaxChangedPaths_MarksTruncation()
+    {
+        var commit = new string('e', 40);
+        var paths = Enumerable.Range(0, HandoffTemplate.MaxChangedPaths + 5).Select(i => $"file-{i:D3}.txt").ToList();
+        var formatted = HandoffTemplate.FormatGitRevision(commit, "main", new ContextGuru.Core.Projects.GitChangedPaths(paths));
+        Assert.Contains($"  - file-{HandoffTemplate.MaxChangedPaths - 1:D3}.txt", formatted, StringComparison.Ordinal);
+        Assert.DoesNotContain($"  - file-{HandoffTemplate.MaxChangedPaths:D3}.txt", formatted, StringComparison.Ordinal);
+        Assert.EndsWith("\n  - ... (truncated)", formatted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FormatGitRevision_WithTruncatedFlagAndNoPaths_MarksTruncation()
+    {
+        var commit = new string('f', 40);
+        var formatted = HandoffTemplate.FormatGitRevision(
+            commit,
+            "main",
+            new ContextGuru.Core.Projects.GitChangedPaths([], Truncated: true));
+        Assert.Equal(
+            $"## Git revision (v1)\n- Commit: {commit}\n- Branch: main\n- Changed paths:\n  - ... (truncated)",
+            formatted);
+    }
+
+    [Fact]
+    public void FormatGitRevision_WithMaxLength_TruncatesPathsToFitBudget()
+    {
+        var commit = new string('1', 40);
+        var paths = new[] { "alpha.txt", "beta.txt", "gamma.txt", "delta.txt" };
+        var full = HandoffTemplate.FormatGitRevision(commit, "main", new ContextGuru.Core.Projects.GitChangedPaths(paths));
+        var budget = full.Length - 10;
+
+        var truncated = HandoffTemplate.FormatGitRevision(
+            commit,
+            "main",
+            new ContextGuru.Core.Projects.GitChangedPaths(paths),
+            maxLength: budget);
+
+        Assert.True(truncated.Length <= budget, $"Expected <= {budget}, got {truncated.Length}");
+        Assert.Contains("  - alpha.txt", truncated, StringComparison.Ordinal);
+        Assert.EndsWith("\n  - ... (truncated)", truncated, StringComparison.Ordinal);
     }
 
     [Fact]
