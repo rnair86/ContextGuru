@@ -112,7 +112,7 @@ Carried over from the design:
 - WAL needs a local disk. Network or synced folders can corrupt the database.
 - Several agent processes share one database file, so every write is a short `BEGIN IMMEDIATE` transaction. Codes 5 and 6 map to `DatabaseBusyException`.
 - Stored handoff text is untrusted. `get_context` wraps the body in `<<<HANDOFF {id} BEGIN/END>>>` with a random id and returns `agent_instructions`.
-- Project identity uses the `projectPath` argument, then MCP roots, then the server working folder. The `.git` walk is done by hand without calling `git`. Saving a handoff does run bounded read-only `git` calls via `HandoffGit` to record the commit and optional branch.
+- Project identity uses the `projectPath` argument, then MCP roots, then the server working folder. The `.git` walk is done by hand without calling `git`. Saving a handoff does run bounded read-only `git` calls via `HandoffGit` to record the commit, optional branch, and changed paths.
 <!-- agents-md:end id=gotchas -->
 
 <!-- agents-md:begin id=security -->

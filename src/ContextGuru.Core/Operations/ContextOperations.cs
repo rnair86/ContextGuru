@@ -44,10 +44,12 @@ public sealed class ContextOperations(
             string? warning = null;
             if (gitRevisionReader?.Read(project.Path) is { } revision)
             {
-                var section = HandoffTemplate.FormatGitRevision(revision.Commit, revision.Branch);
                 var baseBody = HandoffTemplate.OpenFence(body) is { } fence
                     ? $"{body.TrimEnd()}\n{fence}"
                     : body.TrimEnd();
+                // Reserve the "\n\n" separator between baseBody and the Git revision section.
+                var maxSectionLength = HandoffTemplate.MaxBodyLength - baseBody.TrimStart().Length - 2;
+                var section = HandoffTemplate.FormatGitRevision(revision.Commit, revision.Branch, revision.ChangedPaths, maxSectionLength);
                 var candidate = $"{baseBody}\n\n{section}\n";
                 if (candidate.Trim().Length > HandoffTemplate.MaxBodyLength)
                 {

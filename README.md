@@ -66,7 +66,7 @@ Antigravity, Grok Build and Muse Code get the same four `cg-*` commands as skill
 
 Handoffs belong to a project: the nearest git repository above the folder the agent was started in, or that folder if there is none.
 
-When saving a handoff for a Git repository with a commit, ContextGuru captures the full commit ID and optional branch name in a server-derived `## Git revision (v1)` body section. Detached `HEAD` records only the commit. Git calls are read-only (optional locks, filesystem monitor hooks and external diff disabled) and time-bounded; if Git is unavailable or fails, the handoff saves without metadata. If adding the section would push the body past the 20,000-character limit, the section is omitted and `save_context` returns a `warning`. Callers cannot supply `## Git revision (v1)` directly.
+When saving a handoff for a Git repository with a commit, ContextGuru appends a server-derived `## Git revision (v1)` section with the full commit ID, branch name (omitted on detached `HEAD`), and changed paths from NUL-delimited `git status`. Staged plus unstaged edits are deduplicated, untracked files and both rename endpoints are included, and ignored files and file contents are excluded. Clean trees report `- Changed paths: none`, failed or unparseable status reports `- Changed paths: unknown`, and overflow is marked with `  - ... (truncated)`. If the section header and changed-paths line would push the body past the 20,000-character limit, the section is omitted and `save_context` returns a `warning`. See `docs/designs/contextguru.md` for flags, caps, and clean-filter caveats. Callers cannot supply `## Git revision (v1)` directly.
 
 ## Database
 

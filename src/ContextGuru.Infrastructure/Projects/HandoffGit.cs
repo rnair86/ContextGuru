@@ -4,12 +4,13 @@ using ContextGuru.Core.Projects;
 
 namespace ContextGuru.Infrastructure.Projects;
 
-/// <summary>Reads the current Git commit and optional branch for a project without modifying repository state.</summary>
+/// <summary>Reads the current Git commit, optional branch, and changed paths for a project without modifying repository state.</summary>
 public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = null) : IGitRevisionReader
 {
     static readonly string[] WindowsFileNames = ["git.exe"];
     static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(2);
     const int MaxOutputChars = 4096;
+    const int MaxStatusOutputChars = 65_536;
     const string HeadsPrefix = "refs/heads/";
 
     static readonly string[] ClearedEnvironment =
@@ -26,6 +27,7 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
 
     readonly string? _searchPath = searchPath;
     readonly TimeSpan _timeout = timeout ?? DefaultTimeout;
+    internal int StatusOutputLimitChars { get; init; } = MaxStatusOutputChars;
 
     public GitRevision? Read(string projectPath)
     {
@@ -51,8 +53,65 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
         var branch = fullRef is not null && fullRef.StartsWith(HeadsPrefix, StringComparison.Ordinal)
             ? fullRef[HeadsPrefix.Length..]
             : null;
-        return new GitRevision(commit, string.IsNullOrWhiteSpace(branch) ? null : branch);
+        var changedPaths = ReadChangedPaths(gitPath, projectPath, environment);
+        return new GitRevision(commit, string.IsNullOrWhiteSpace(branch) ? null : branch, changedPaths);
     }
+
+    internal static GitChangedPaths? ParseStatus(string stdout, bool allowIncompleteTail = false)
+    {
+        if (stdout.Length == 0)
+        {
+            return allowIncompleteTail ? new GitChangedPaths([], Truncated: true) : new GitChangedPaths([]);
+        }
+        if (!allowIncompleteTail && stdout[^1] != '\0')
+        {
+            return null;
+        }
+
+        var tokens = stdout.Split('\0');
+        var paths = new HashSet<string>(StringComparer.Ordinal);
+        // The last element is empty after a trailing NUL, or an incomplete record when allowIncompleteTail is true.
+        for (var i = 0; i < tokens.Length - 1; i++)
+        {
+            var entry = tokens[i];
+            if (entry.Length < 4 || entry[2] != ' ')
+            {
+                return null;
+            }
+            var path = entry[3..];
+            if (HasLineBreak(path))
+            {
+                return null;
+            }
+
+            if (entry[0] is 'R' or 'C' || entry[1] is 'R' or 'C')
+            {
+                i++;
+                if (i >= tokens.Length - 1)
+                {
+                    if (allowIncompleteTail)
+                    {
+                        break;
+                    }
+                    return null;
+                }
+                if (tokens[i].Length == 0 || HasLineBreak(tokens[i]))
+                {
+                    return null;
+                }
+                paths.Add(path);
+                paths.Add(tokens[i]);
+            }
+            else
+            {
+                paths.Add(path);
+            }
+        }
+
+        return new GitChangedPaths([.. paths.Order(StringComparer.Ordinal)], Truncated: allowIncompleteTail);
+    }
+
+    static bool HasLineBreak(string value) => value.Contains('\n') || value.Contains('\r');
 
     internal static string[] BuildArguments(params string[] commandArgs) =>
         ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.external=", "-c", "gc.auto=0", "-c", "core.pager=cat", .. commandArgs];
@@ -72,6 +131,32 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
             env["GIT_CEILING_DIRECTORIES"] = parent;
         }
         return env;
+    }
+
+    GitChangedPaths? ReadChangedPaths(string gitPath, string workingDirectory, IReadOnlyDictionary<string, string> environment)
+    {
+        try
+        {
+            var output = BoundedProcess.Run(
+                "git",
+                gitPath,
+                workingDirectory,
+                _timeout,
+                StatusOutputLimitChars,
+                BuildArguments("status", "--porcelain=v1", "-z", "-uall"),
+                environment,
+                ClearedEnvironment,
+                Encoding.UTF8);
+            return output.ExitCode == 0 ? ParseStatus(output.Stdout) : null;
+        }
+        catch (OutputLimitExceededException e) when (e.IsStdout)
+        {
+            return ParseStatus(e.PartialOutput, allowIncompleteTail: true);
+        }
+        catch (Exception e) when (e is Win32Exception or IOException or OperationCanceledException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     string? RunReadOnly(string gitPath, string workingDirectory, IReadOnlyDictionary<string, string> environment, params string[] commandArgs)
