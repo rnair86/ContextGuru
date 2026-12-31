@@ -1,0 +1,36 @@
+Build started 12/31/2026 2:03:28 AM.
+Test run for D:\Projects\ContextGuru\.worktrees\69-verify-agent-registration\tests\ContextGuru.Tests\bin\Release\net10.0\ContextGuru.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.2 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.4+50e68bbb8b (64-bit .NET 10.0.16)
+[xUnit.net 00:00:00.24]   Discovering: ContextGuru.Tests
+[xUnit.net 00:00:00.52]   Discovered:  ContextGuru.Tests
+[xUnit.net 00:00:00.59]   Starting:    ContextGuru.Tests
+  Passed ContextGuru.Tests.InstallerTests.Doctor_Agent_InvalidArgs_ReturnsUsageAndExit2(args: ["doctor", "--agent", "claude", "extra"]) [30 ms]
+  Passed ContextGuru.Tests.InstallerTests.Doctor_Agent_InvalidArgs_ReturnsUsageAndExit2(args: ["doctor", "--agent", "vim"]) [3 ms]
+  Passed ContextGuru.Tests.InstallerTests.Doctor_Agent_InvalidArgs_ReturnsUsageAndExit2(args: ["doctor", "--agent"]) [3 ms]
+  Passed ContextGuru.Tests.InstallerTests.Doctor_Agent_InvalidArgs_ReturnsUsageAndExit2(args: ["doctor"]) [3 ms]
+  Passed ContextGuru.Tests.InstallerTests.Doctor_Agent_UnavailableProbe_ReportsUnverifiedWithoutRewritingConfig [198 ms]
+  Passed ContextGuru.Tests.InstallerTests.Doctor_Agent_Grok_ReportsUnverifiedWithoutRewritingConfig [36 ms]
+  Passed ContextGuru.Tests.InstallerTests.Doctor_Agent_DuplicateIdInProbeResponse_ReportsFailedWithoutCrashing [650 ms]
+  Passed ContextGuru.Tests.InstallerTests.Doctor_Agent_NoisyStderr_DoesNotDeadlockAndVerifiesFourTools [478 ms]
+  Passed ContextGuru.Tests.InstallerTests.Doctor_Agent_MissingCommand_NamesMissingCommandAndReturnsExit1 [37 ms]
+  Passed ContextGuru.Tests.InstallerTests.Doctor_Agent_BareCommandNotOnSearchPath_ReportsUnverifiedWithoutRunningCwdBinary [29 ms]
+  Passed ContextGuru.Tests.InstallerTests.Doctor_Agent_OpenCode_ReadsMcpServersLayoutAndRejectsJsonc [1 s]
+  Passed ContextGuru.Tests.InstallerTests.Doctor_Agent_LockedCommandFile_NamesFileAndReturnsExit1 [21 ms]
+  Passed ContextGuru.Tests.InstallerTests.Doctor_Agent_WrongToolNames_ReportsFailed [491 ms]
+[xUnit.net 00:00:04.92]   Finished:    ContextGuru.Tests
+  Passed ContextGuru.Tests.InstallerTests.Doctor_Agent_ValidFixture_ReportsFourAvailableToolsAndExit0 [1 s]
+
+Test Run Successful.
+Total tests: 14
+     Passed: 14
+ Total time: 6.0583 Seconds
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:07.54
