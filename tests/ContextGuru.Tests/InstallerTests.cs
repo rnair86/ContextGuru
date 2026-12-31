@@ -1460,6 +1460,35 @@ public class InstallerTests
         Assert.DoesNotContain("Installed ContextGuru for claude.", output);
     }
 
+    [Theory]
+    [InlineData("""{"\ud800": 1}""")]
+    [InlineData("""{"x": "\ud800"}""")]
+    public void Install_All_WhenConfigHasLoneSurrogate_NamesFailedTargetAndContinuesRemainingTargets(string badJson)
+    {
+        using var dir = new TempDir();
+        using var empty = new TempDir();
+        var claude = Target("claude", dir);
+        var cursor = Target("cursor", dir);
+        var antigravity = Target("antigravity", dir);
+        Write(claude.ConfigPath, badJson);
+        Write(cursor.ConfigPath, "{}");
+        Write(antigravity.ConfigPath, "{}");
+
+        var (code, output, error) = RunPreview(dir, empty.Path, "install", "--all");
+
+        Assert.Equal(1, code);
+        Assert.Contains("claude", error);
+        Assert.Contains("Installed ContextGuru for cursor.", output);
+        Assert.Contains("Installed ContextGuru for antigravity.", output);
+        Assert.DoesNotContain("Installed ContextGuru for claude.", output);
+        Assert.Equal(badJson, File.ReadAllText(claude.ConfigPath));
+        foreach (var target in new[] { cursor, antigravity })
+        {
+            Assert.Equal("contextguru", (string)ReadConfig(target)["mcpServers"]!["contextguru"]!["command"]!);
+            Assert.All(AgentTargets.CommandNames, name => Assert.True(File.Exists(target.GetCommandPath(name))));
+        }
+    }
+
     [Fact]
     public void Install_All_CliAgentInSearchPath_ForwardsSearchPathToRegistrar()
     {

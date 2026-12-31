@@ -42,7 +42,7 @@ internal static class StrictJsonConfig
             validateShape(root, path);
             return new ConfigFile(bytes, root);
         }
-        catch (JsonException e)
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             throw new InstallerException($"Cannot parse {path}: {e.Message} Nothing was changed.");
         }
@@ -52,8 +52,19 @@ internal static class StrictJsonConfig
         }
     }
 
-    internal static void Write(string path, JsonObject root, byte[]? original, Action<string>? beforeConfigWrite = null) =>
-        AtomicFileWriter.WriteAtomically(path, root.ToJsonString(JsonOptions), backup: original is not null, beforeReplace: () =>
+    internal static void Write(string path, JsonObject root, byte[]? original, Action<string>? beforeConfigWrite = null)
+    {
+        string json;
+        try
+        {
+            json = root.ToJsonString(JsonOptions);
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new InstallerException($"Cannot serialize {path}: {e.Message} Nothing was changed.");
+        }
+
+        AtomicFileWriter.WriteAtomically(path, json, backup: original is not null, beforeReplace: () =>
         {
             beforeConfigWrite?.Invoke(path);
             // Compare the raw bytes with what we read, so an edit made since then is not lost. This narrows the window, it does not close it.
@@ -64,4 +75,5 @@ internal static class StrictJsonConfig
                 throw new InstallerException($"{path} changed while it was being updated. Run the command again.");
             }
         });
+    }
 }
