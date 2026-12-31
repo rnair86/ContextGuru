@@ -1490,6 +1490,32 @@ public class InstallerTests
     }
 
     [Fact]
+    public void Install_All_WhenContextguruEntryHasLoneSurrogate_ReplacesEntryAndInstallsAllTargets()
+    {
+        using var dir = new TempDir();
+        using var empty = new TempDir();
+        var claude = Target("claude", dir);
+        var cursor = Target("cursor", dir);
+        var antigravity = Target("antigravity", dir);
+        var badEntry = """{"mcpServers":{"contextguru":{"command":"\ud800","args":[]}}}""";
+        Write(claude.ConfigPath, badEntry);
+        Write(cursor.ConfigPath, "{}");
+        Write(antigravity.ConfigPath, "{}");
+
+        var (code, output, error) = RunPreview(dir, empty.Path, "install", "--all");
+
+        Assert.Equal(0, code);
+        Assert.Equal("", error);
+        Assert.Equal(badEntry, File.ReadAllText(claude.ConfigPath + ".bak"));
+        foreach (var target in new[] { claude, cursor, antigravity })
+        {
+            Assert.Contains($"Installed ContextGuru for {target.Agent}.", output);
+            Assert.Equal("contextguru", (string)ReadConfig(target)["mcpServers"]!["contextguru"]!["command"]!);
+            Assert.All(AgentTargets.CommandNames, name => Assert.True(File.Exists(target.GetCommandPath(name))));
+        }
+    }
+
+    [Fact]
     public void Install_All_CliAgentInSearchPath_ForwardsSearchPathToRegistrar()
     {
         using var dir = new TempDir();

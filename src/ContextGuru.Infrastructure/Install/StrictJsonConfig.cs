@@ -52,6 +52,19 @@ internal static class StrictJsonConfig
         }
     }
 
+    // JsonNode decodes strings lazily, so a lone surrogate throws InvalidOperationException here; treat it as not equal so it gets replaced.
+    internal static bool EntryEquals(JsonNode? left, JsonNode? right)
+    {
+        try
+        {
+            return JsonNode.DeepEquals(left, right);
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
     internal static void Write(string path, JsonObject root, byte[]? original, Action<string>? beforeConfigWrite = null)
     {
         string json;

@@ -21,7 +21,7 @@ public sealed class JsonAgentConfigRegistrar : IAgentConfigRegistrar
         var servers = GetServers(root);
         var entry = new JsonObject { ["command"] = ServerName, ["args"] = new JsonArray() };
 
-        if (!JsonNode.DeepEquals(servers?[ServerName], entry))
+        if (!StrictJsonConfig.EntryEquals(servers?[ServerName], entry))
         {
             if (servers is null)
             {
