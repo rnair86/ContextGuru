@@ -322,4 +322,58 @@ public class HandoffTemplateTests
         Assert.Contains(
             Messages("s", Valid + "\n" + HandoffTemplate.FormatGitRevision(new string('a', 40), "main")),
             m => m == "Heading \"## Git revision (v1)\" is reserved for server-derived metadata.");
+
+    [Fact]
+    public void Validate_WithValidIssueAndPullRequestLinks_ReturnsNoErrors()
+    {
+        var body = Valid + "\n## Links\n- https://github.com/rnair86/ContextGuru/issues/72\n- https://github.com/rnair86/ContextGuru/pull/100\n";
+        Assert.Empty(HandoffTemplate.Validate("s", body));
+    }
+
+    [Fact]
+    public void Validate_WithBareLinksOrPlaceholders_ReturnsNoErrors()
+    {
+        Assert.Empty(HandoffTemplate.Validate("s", Valid + "\n## Links\nhttps://github.com/owner/repo/issues/1\n* https://github.com/owner/repo/pull/2\n"));
+        Assert.Empty(HandoffTemplate.Validate("s", Valid + "\n## Links\nnone\n"));
+        Assert.Empty(HandoffTemplate.Validate("s", Valid + "\n## Links\n- N/A\n"));
+        Assert.Empty(HandoffTemplate.Validate("s", Valid + "\n## Links\n\n"));
+    }
+
+    [Theory]
+    [InlineData("http://github.com/owner/repo/issues/1")]
+    [InlineData("https://gitlab.com/owner/repo/issues/1")]
+    [InlineData("https://github.com:8443/owner/repo/issues/1")]
+    [InlineData("https://user:pass@github.com/owner/repo/issues/1")]
+    [InlineData("https://github.com/owner/repo/issues/1?foo=bar")]
+    [InlineData("https://github.com/owner/repo/issues/1?")]
+    [InlineData("https://github.com/owner/repo/issues/1#issuecomment-1")]
+    [InlineData("https://github.com/owner/repo/issues/1#")]
+    [InlineData("https://github.com/owner/foo/../repo/issues/1")]
+    [InlineData("https://github.com/./repo/issues/1")]
+    [InlineData("https://github.com/owner/repo/issues/0")]
+    [InlineData("https://github.com/owner/repo/issues/abc")]
+    [InlineData("https://github.com/owner/repo/commit/abc123")]
+    [InlineData("https://github.com/owner/repo/pulls/1")]
+    [InlineData("https://github.com/owner/repo/issues/1/extra")]
+    [InlineData("https://github.com/owner/issues/1")]
+    [InlineData("not a url")]
+    public void Validate_WithMalformedLink_ReturnsError(string badLink)
+    {
+        var messages = Messages("s", Valid + $"\n## Links\n- {badLink}\n");
+        Assert.Contains(messages, m => m.Contains("Invalid link in \"## Links\"", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Validate_WithDuplicateLinksHeading_ReturnsError()
+    {
+        var body = Valid + "\n## Links\n- https://github.com/owner/repo/issues/1\n\n## Links\n- https://github.com/owner/repo/pull/2\n";
+        Assert.Contains(Messages("s", body), m => m == "Heading \"## Links\" appears more than once.");
+    }
+
+    [Fact]
+    public void NextStepsHasContent_EmptyNextStepsFollowedByLinks_IsFalse()
+    {
+        var body = "## Goal\ng\n\n## Done\nd\n\n## Decisions\nx\n\n## Open tasks\no\n\n## Next steps\n\n## Links\n- https://github.com/owner/repo/issues/72\n";
+        Assert.False(HandoffTemplate.NextStepsHasContent(body));
+    }
 }

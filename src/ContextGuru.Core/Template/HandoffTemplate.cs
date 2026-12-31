@@ -12,6 +12,7 @@ public static partial class HandoffTemplate
     public const int MaxBodyLength = 20_000;
     public const int MaxChangedPaths = 50;
     public const string GitRevisionHeading = "Git revision (v1)";
+    public const string LinksHeading = "Links";
     const string PathEntryPrefix = "\n  - ";
     const string TruncatedPathsLine = "\n  - ... (truncated)";
 
@@ -23,6 +24,12 @@ public static partial class HandoffTemplate
 
     [GeneratedRegex(@"^[-*]?\s*(n/a|none)\.?$", RegexOptions.IgnoreCase)]
     private static partial Regex PlaceholderPattern();
+
+    [GeneratedRegex("^[A-Za-z0-9_.-]+$")]
+    private static partial Regex GitHubSegmentPattern();
+
+    [GeneratedRegex("^[1-9][0-9]*$")]
+    private static partial Regex PositiveIntegerPattern();
 
     public static IReadOnlyList<ValidationError> Validate(string summary, string body)
     {
@@ -74,7 +81,81 @@ public static partial class HandoffTemplate
         foreach (var f in outOfOrder)
             errors.Add(new("body", $"Heading \"## {Required[f]}\" is out of order. Required order: {RequiredList}."));
 
+        ValidateLinksSection(body, headings, errors);
+
         return errors;
+    }
+
+    static void ValidateLinksSection(string body, List<Heading> headings, List<ValidationError> errors)
+    {
+        var linkHeadings = headings.Where(h => h.Text.Equals(LinksHeading, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (linkHeadings.Count == 0)
+        {
+            return;
+        }
+        if (linkHeadings.Count > 1)
+        {
+            errors.Add(new("body", $"Heading \"## {LinksHeading}\" appears more than once."));
+            return;
+        }
+
+        var lines = SplitLines(body);
+        var sectionHeading = linkHeadings[0];
+        var end = headings.Where(h => h.Line > sectionHeading.Line).Select(h => h.Line).DefaultIfEmpty(lines.Length).Min();
+        var sectionLines = lines[(sectionHeading.Line + 1)..end];
+        var trimmedSection = string.Join('\n', sectionLines).Trim();
+        if (trimmedSection.Length == 0 || PlaceholderPattern().IsMatch(trimmedSection))
+        {
+            return;
+        }
+
+        foreach (var rawLine in sectionLines)
+        {
+            var entry = rawLine.Trim();
+            if (entry.Length == 0)
+            {
+                continue;
+            }
+            if (entry.StartsWith("- ", StringComparison.Ordinal) || entry.StartsWith("* ", StringComparison.Ordinal))
+            {
+                entry = entry[2..].Trim();
+            }
+            if (!IsValidGitHubLink(entry))
+            {
+                errors.Add(new("body", $"Invalid link in \"## {LinksHeading}\" section: \"{entry}\". Use https://github.com/<owner>/<repo>/issues/<number> or https://github.com/<owner>/<repo>/pull/<number>."));
+            }
+        }
+    }
+
+    static bool IsValidGitHubLink(string candidate)
+    {
+        if (candidate.Contains('?') || candidate.Contains('#')
+            || !Uri.TryCreate(candidate, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+        if (!uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase)
+            || !uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+            || !uri.IsDefaultPort
+            || uri.UserInfo.Length > 0)
+        {
+            return false;
+        }
+
+        // Check against the raw path so dot segments like "/foo/../repo" are not silently normalized away.
+        var pathStart = candidate.IndexOf('/', uri.Scheme.Length + 3);
+        if (pathStart < 0)
+        {
+            return false;
+        }
+        var segments = candidate[(pathStart + 1)..].Split('/');
+        return segments.Length == 4
+            && GitHubSegmentPattern().IsMatch(segments[0])
+            && GitHubSegmentPattern().IsMatch(segments[1])
+            && segments[0] is not ("." or "..")
+            && segments[1] is not ("." or "..")
+            && segments[2] is "issues" or "pull"
+            && PositiveIntegerPattern().IsMatch(segments[3]);
     }
 
     public static bool NextStepsHasContent(string body)
