@@ -4,7 +4,17 @@ namespace ContextGuru.Infrastructure.Install;
 
 public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRegistrar>? registrars = null)
 {
-    private readonly Dictionary<string, IAgentConfigRegistrar> _registrars = ByAgent(registrars ?? [new JsonAgentConfigRegistrar(), new CodexCliConfigRegistrar(), new OpenCodeConfigRegistrar(), new GrokCliConfigRegistrar(), new MuseCliConfigRegistrar()]);
+    private readonly bool _usesDefaultRegistrars = registrars is null;
+    private readonly Dictionary<string, IAgentConfigRegistrar> _registrars = ByAgent(registrars ?? DefaultRegistrars(null));
+
+    private static IEnumerable<IAgentConfigRegistrar> DefaultRegistrars(string? searchPath) =>
+    [
+        new JsonAgentConfigRegistrar(),
+        new CodexCliConfigRegistrar { CodexSearchPath = searchPath },
+        new OpenCodeConfigRegistrar { OpenCodeSearchPath = searchPath },
+        new GrokCliConfigRegistrar { GrokSearchPath = searchPath },
+        new MuseCliConfigRegistrar { MuseSearchPath = searchPath },
+    ];
 
     /// <summary>Writes the marked command files and adds or replaces only the "contextguru" server entry.</summary>
     public void Install(string agent)
@@ -25,6 +35,33 @@ public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRe
             // An existing file that is not ours is kept as a backup.
             AtomicFileWriter.WriteAtomically(path, text, backup: existing is not null && !target.IsManagedCommand(existing));
         }
+    }
+
+    /// <summary>Installs ContextGuru for every locally detected agent from <see cref="PreviewAgents"/>, continuing past failures and returning one result per attempted target.</summary>
+    public IReadOnlyList<AgentInstallResult> InstallAll(string? searchPath = null)
+    {
+        var runner = searchPath is not null && _usesDefaultRegistrars
+            ? new AgentInstaller(baseFolder, DefaultRegistrars(searchPath))
+            : this;
+        var results = new List<AgentInstallResult>();
+        foreach (var preview in PreviewAgents(searchPath))
+        {
+            if (!preview.Detection.IsDetected)
+            {
+                continue;
+            }
+
+            try
+            {
+                runner.Install(preview.Detection.Agent);
+                results.Add(new(preview.Detection.Agent, true));
+            }
+            catch (Exception e) when (e is InstallerException or IOException or UnauthorizedAccessException)
+            {
+                results.Add(new(preview.Detection.Agent, false, e.Message));
+            }
+        }
+        return results;
     }
 
     /// <summary>Detects supported agents installed locally and returns the paths and risks an install would touch, without changing anything or running agent CLIs.</summary>

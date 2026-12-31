@@ -30,7 +30,7 @@ public sealed class OpenCodeConfigRegistrar : IAgentConfigRegistrar
         var config = StrictJsonConfig.Read(configPath, ValidateShape);
         var entry = new JsonObject { ["type"] = "local", ["command"] = new JsonArray(ServerName) };
 
-        if (GetServers(config?.Root) is { } servers && JsonNode.DeepEquals(servers[ServerName], entry))
+        if (GetServers(config?.Root) is { } servers && StrictJsonConfig.EntryEquals(servers[ServerName], entry))
         {
             return;
         }
@@ -38,7 +38,7 @@ public sealed class OpenCodeConfigRegistrar : IAgentConfigRegistrar
         var openCodePath = FindOpenCode();
         var staged = StageCliRegister(openCodePath, config?.Bytes, configPath);
 
-        if (GetServers(staged.Root) is not { } stagedServers || !JsonNode.DeepEquals(stagedServers[ServerName], entry))
+        if (GetServers(staged.Root) is not { } stagedServers || !StrictJsonConfig.EntryEquals(stagedServers[ServerName], entry))
         {
             throw new InstallerException("`opencode mcp add` exited 0 but did not register contextguru as expected.");
         }

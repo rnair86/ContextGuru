@@ -1184,7 +1184,7 @@ public class InstallerTests
         var (code, _, error) = RunInstaller(dir, "install", "--agent", "nope");
 
         Assert.Equal(2, code);
-        Assert.Equal("Usage: contextguru install|uninstall --agent claude|codex|cursor|antigravity|opencode|grok|muse | install --all --dry-run | agents --list", error.Trim());
+        Assert.Equal("Usage: contextguru install|uninstall --agent claude|codex|cursor|antigravity|opencode|grok|muse | install --all [--dry-run] | agents --list", error.Trim());
     }
 
     [Fact]
@@ -1252,7 +1252,6 @@ public class InstallerTests
     [Theory]
     [InlineData("install", "--all", "--dry-run", "--agent", "claude")]
     [InlineData("install", "--agent", "claude", "--all", "--dry-run")]
-    [InlineData("install", "--all")]
     [InlineData("install", "--dry-run")]
     [InlineData("install", "--all", "--dry-run", "extra")]
     public void Install_AllDryRun_ConflictingOrInvalidArgs_ReturnsUsageAndExit2(params string[] args)
@@ -1265,7 +1264,7 @@ public class InstallerTests
         Assert.Equal(2, code);
         Assert.Empty(output);
         Assert.Contains("Usage: contextguru install|uninstall --agent", error);
-        Assert.Contains("install --all --dry-run", error);
+        Assert.Contains("install --all [--dry-run]", error);
         Assert.Empty(Files(dir));
     }
 
@@ -1300,6 +1299,241 @@ public class InstallerTests
         Assert.Equal(first, second);
         Assert.Empty(Files(dir));
         Assert.Empty(Directory.GetDirectories(dir.Path));
+    }
+
+    [Fact]
+    public void Install_All_RepresentativeFixture_InstallsDetectedAgentsWithFourCommandsAndOneRegistration()
+    {
+        using var dir = new TempDir();
+        using var empty = new TempDir();
+        string[] detected = ["claude", "cursor", "antigravity"];
+        var original = """{ "mcpServers": { "other": { "command": "other" } } }""";
+        foreach (var agent in detected)
+        {
+            Write(Target(agent, dir).ConfigPath, original);
+        }
+
+        var (code, output, error) = RunPreview(dir, empty.Path, "install", "--all");
+
+        Assert.Equal(0, code);
+        Assert.Equal("", error);
+        foreach (var agent in detected)
+        {
+            var target = Target(agent, dir);
+            Assert.Contains($"Installed ContextGuru for {agent}.", output);
+            foreach (var name in AgentTargets.CommandNames)
+            {
+                var path = target.GetCommandPath(name);
+                Assert.True(File.Exists(path));
+                Assert.True(target.IsManagedCommand(File.ReadAllText(path)));
+            }
+            var servers = ReadConfig(target)["mcpServers"]!.AsObject();
+            Assert.Equal(2, servers.Count);
+            Assert.Equal("contextguru", (string)servers["contextguru"]!["command"]!);
+            Assert.Equal("other", (string)servers["other"]!["command"]!);
+            Assert.Equal(original, File.ReadAllText(target.ConfigPath + ".bak"));
+        }
+        foreach (var undetected in AgentTargets.Names.Except(detected))
+        {
+            Assert.DoesNotContain(undetected, output);
+            Assert.False(File.Exists(Target(undetected, dir).ConfigPath));
+        }
+    }
+
+    [Fact]
+    public void Install_All_WhenOneTargetFails_ContinuesRemainingTargetsAndReturnsExit1()
+    {
+        using var dir = new TempDir();
+        using var empty = new TempDir();
+        var claude = Target("claude", dir);
+        var cursor = Target("cursor", dir);
+        var antigravity = Target("antigravity", dir);
+        Write(claude.ConfigPath, "{}");
+        Write(cursor.ConfigPath, "{}");
+        Write(antigravity.ConfigPath, "{}");
+        File.SetAttributes(cursor.ConfigPath, FileAttributes.ReadOnly);
+        try
+        {
+            var (code, output, error) = RunPreview(dir, empty.Path, "install", "--all");
+
+            Assert.Equal(1, code);
+            Assert.Contains("cursor", error);
+            Assert.Contains("Installed ContextGuru for claude.", output);
+            Assert.Contains("Installed ContextGuru for antigravity.", output);
+            Assert.DoesNotContain("Installed ContextGuru for cursor.", output);
+            foreach (var target in new[] { claude, antigravity })
+            {
+                Assert.Equal("contextguru", (string)ReadConfig(target)["mcpServers"]!["contextguru"]!["command"]!);
+                Assert.All(AgentTargets.CommandNames, name => Assert.True(File.Exists(target.GetCommandPath(name))));
+            }
+        }
+        finally
+        {
+            foreach (var f in Files(dir))
+            {
+                File.SetAttributes(f, FileAttributes.Normal);
+            }
+        }
+    }
+
+    [Fact]
+    public void Install_All_Repeated_CreatesNoDuplicateRegistrationsOrExtraBackups()
+    {
+        using var dir = new TempDir();
+        using var empty = new TempDir();
+        string[] detected = ["claude", "cursor", "antigravity"];
+        var original = """{ "mcpServers": { "other": { "command": "other" } } }""";
+        foreach (var agent in detected)
+        {
+            Write(Target(agent, dir).ConfigPath, original);
+        }
+
+        var first = RunPreview(dir, empty.Path, "install", "--all");
+        var backupsAfterFirst = Backups(dir);
+        AgeFiles(dir);
+        var second = RunPreview(dir, empty.Path, "install", "--all");
+
+        Assert.Equal(0, first.Code);
+        Assert.Equal(0, second.Code);
+        Assert.Equal("", first.Error);
+        Assert.Equal("", second.Error);
+        Assert.Equal(backupsAfterFirst, Backups(dir));
+        foreach (var agent in detected)
+        {
+            var target = Target(agent, dir);
+            var servers = ReadConfig(target)["mcpServers"]!.AsObject();
+            Assert.Single(servers, kvp => kvp.Key == "contextguru");
+            Assert.Equal(2, servers.Count);
+            Assert.Equal(Old, File.GetLastWriteTimeUtc(target.ConfigPath));
+            foreach (var name in AgentTargets.CommandNames)
+            {
+                Assert.Equal(Old, File.GetLastWriteTimeUtc(target.GetCommandPath(name)));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("install", "--all", "--agent", "claude")]
+    [InlineData("install", "--agent", "claude", "--all")]
+    [InlineData("install", "--all", "extra")]
+    public void Install_All_ConflictingOrInvalidArgs_ReturnsUsageAndExit2(params string[] args)
+    {
+        using var dir = new TempDir();
+        using var empty = new TempDir();
+
+        var (code, output, error) = RunPreview(dir, empty.Path, args);
+
+        Assert.Equal(2, code);
+        Assert.Empty(output);
+        Assert.Contains("Usage: contextguru install|uninstall --agent", error);
+        Assert.Contains("install --all [--dry-run]", error);
+        Assert.Empty(Files(dir));
+    }
+
+    [Fact]
+    public void Install_All_NoMatches_ExitsZeroAndLeavesHomeUnchanged()
+    {
+        using var dir = new TempDir();
+
+        var (code, output, error) = RunPreview(dir, "", "install", "--all");
+
+        Assert.Equal(0, code);
+        Assert.Equal("", error);
+        Assert.Contains("No detected agents", output);
+        Assert.Empty(Files(dir));
+        Assert.Empty(Directory.GetDirectories(dir.Path));
+    }
+
+    [Fact]
+    public void Install_All_UnknownEvidence_IsSkippedAndNotCountedAsFailure()
+    {
+        using var dir = new TempDir();
+        using var empty = new TempDir();
+        var target = Target("claude", dir);
+        Directory.CreateDirectory(target.ConfigPath);
+
+        var (code, output, error) = RunPreview(dir, empty.Path, "install", "--all");
+
+        Assert.Equal(0, code);
+        Assert.Equal("", error);
+        Assert.Contains("No detected agents", output);
+        Assert.DoesNotContain("Installed ContextGuru for claude.", output);
+    }
+
+    [Theory]
+    [InlineData("""{"\ud800": 1}""")]
+    [InlineData("""{"x": "\ud800"}""")]
+    public void Install_All_WhenConfigHasLoneSurrogate_NamesFailedTargetAndContinuesRemainingTargets(string badJson)
+    {
+        using var dir = new TempDir();
+        using var empty = new TempDir();
+        var claude = Target("claude", dir);
+        var cursor = Target("cursor", dir);
+        var antigravity = Target("antigravity", dir);
+        Write(claude.ConfigPath, badJson);
+        Write(cursor.ConfigPath, "{}");
+        Write(antigravity.ConfigPath, "{}");
+
+        var (code, output, error) = RunPreview(dir, empty.Path, "install", "--all");
+
+        Assert.Equal(1, code);
+        Assert.Contains("claude", error);
+        Assert.Contains("Installed ContextGuru for cursor.", output);
+        Assert.Contains("Installed ContextGuru for antigravity.", output);
+        Assert.DoesNotContain("Installed ContextGuru for claude.", output);
+        Assert.Equal(badJson, File.ReadAllText(claude.ConfigPath));
+        foreach (var target in new[] { cursor, antigravity })
+        {
+            Assert.Equal("contextguru", (string)ReadConfig(target)["mcpServers"]!["contextguru"]!["command"]!);
+            Assert.All(AgentTargets.CommandNames, name => Assert.True(File.Exists(target.GetCommandPath(name))));
+        }
+    }
+
+    [Fact]
+    public void Install_All_WhenContextguruEntryHasLoneSurrogate_ReplacesEntryAndInstallsAllTargets()
+    {
+        using var dir = new TempDir();
+        using var empty = new TempDir();
+        var claude = Target("claude", dir);
+        var cursor = Target("cursor", dir);
+        var antigravity = Target("antigravity", dir);
+        var badEntry = """{"mcpServers":{"contextguru":{"command":"\ud800","args":[]}}}""";
+        Write(claude.ConfigPath, badEntry);
+        Write(cursor.ConfigPath, "{}");
+        Write(antigravity.ConfigPath, "{}");
+
+        var (code, output, error) = RunPreview(dir, empty.Path, "install", "--all");
+
+        Assert.Equal(0, code);
+        Assert.Equal("", error);
+        Assert.Equal(badEntry, File.ReadAllText(claude.ConfigPath + ".bak"));
+        foreach (var target in new[] { claude, cursor, antigravity })
+        {
+            Assert.Contains($"Installed ContextGuru for {target.Agent}.", output);
+            Assert.Equal("contextguru", (string)ReadConfig(target)["mcpServers"]!["contextguru"]!["command"]!);
+            Assert.All(AgentTargets.CommandNames, name => Assert.True(File.Exists(target.GetCommandPath(name))));
+        }
+    }
+
+    [Fact]
+    public void Install_All_CliAgentInSearchPath_ForwardsSearchPathToRegistrar()
+    {
+        using var dir = new TempDir();
+        using var stub = new TempDir();
+        var marker = Path.Combine(stub.Path, "grok-invoked.txt");
+        var stubPath = Path.Combine(stub.Path, OperatingSystem.IsWindows() ? "grok.cmd" : "grok");
+        var script = OperatingSystem.IsWindows()
+            ? $"@echo off\r\necho %* > \"{marker}\"\r\nexit /b 1\r\n"
+            : $"#!/bin/sh\necho \"$@\" > \"{marker}\"\nexit 1\n";
+        File.WriteAllText(stubPath, script);
+
+        var (code, output, error) = RunPreview(dir, stub.Path, "install", "--all");
+
+        Assert.Equal(1, code);
+        Assert.True(File.Exists(marker));
+        Assert.Contains("grok", error);
+        Assert.DoesNotContain("Could not find grok", error);
+        Assert.Empty(output);
     }
 
     [Fact]
@@ -1551,7 +1785,7 @@ public class InstallerTests
 
         Assert.Equal(2, result.ExitCode);
         Assert.Empty(result.Stdout);
-        Assert.Contains("install|uninstall --agent claude|codex|cursor|antigravity|opencode|grok|muse | install --all --dry-run | agents --list", result.Stderr);
+        Assert.Contains("install|uninstall --agent claude|codex|cursor|antigravity|opencode|grok|muse | install --all [--dry-run] | agents --list", result.Stderr);
     }
 
     [Fact]
