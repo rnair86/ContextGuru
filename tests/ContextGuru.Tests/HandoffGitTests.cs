@@ -1,0 +1,232 @@
+using System.Diagnostics;
+using ContextGuru.Infrastructure.Projects;
+
+namespace ContextGuru.Tests;
+
+public sealed class HandoffGitTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_dir.Path))
+        {
+            foreach (var file in Directory.EnumerateFiles(_dir.Path, "*", SearchOption.AllDirectories))
+            {
+                File.SetAttributes(file, FileAttributes.Normal);
+            }
+        }
+        _dir.Dispose();
+    }
+
+    string InitRepo(string name = "repo")
+    {
+        var path = _dir.Sub(name);
+        Directory.CreateDirectory(path);
+        RunGit(path, "init", "-b", "main");
+        RunGit(path, "config", "user.name", "ContextGuru Test");
+        RunGit(path, "config", "user.email", "test@example.com");
+        File.WriteAllText(Path.Combine(path, "file.txt"), "hello");
+        RunGit(path, "add", "file.txt");
+        RunGit(path, "-c", "commit.gpgsign=false", "commit", "-m", "initial");
+        return path;
+    }
+
+    static string RunGit(string workingDirectory, params string[] args)
+    {
+        var info = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = workingDirectory,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        info.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
+        foreach (var arg in args)
+        {
+            info.ArgumentList.Add(arg);
+        }
+        using var process = Process.Start(info)!;
+        var stdout = process.StandardOutput.ReadToEnd();
+        var stderr = process.StandardError.ReadToEnd();
+        Assert.True(process.WaitForExit(10_000), $"git timed out: {string.Join(' ', args)}");
+        Assert.True(process.ExitCode == 0, $"git failed ({process.ExitCode}): {stderr}");
+        return stdout.Trim();
+    }
+
+    [Fact]
+    public void Read_OnBranch_ReturnsFullCommitAndBranch()
+    {
+        var repo = InitRepo();
+        var expectedCommit = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        var reader = new HandoffGit();
+
+        var revision = reader.Read(repo);
+
+        Assert.NotNull(revision);
+        Assert.Equal(expectedCommit, revision.Commit);
+        Assert.Equal("main", revision.Branch);
+    }
+
+    [Fact]
+    public void Read_OnDetachedHead_ReturnsFullCommitAndNullBranch()
+    {
+        var repo = InitRepo();
+        var expectedCommit = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        RunGit(repo, "checkout", "--detach", expectedCommit);
+        var reader = new HandoffGit();
+
+        var revision = reader.Read(repo);
+
+        Assert.NotNull(revision);
+        Assert.Equal(expectedCommit, revision.Commit);
+        Assert.Null(revision.Branch);
+    }
+
+    [Fact]
+    public void Read_WhenGitUnavailable_ReturnsNull()
+    {
+        var repo = InitRepo();
+        var emptyPath = _dir.Sub("empty-path");
+        Directory.CreateDirectory(emptyPath);
+        var reader = new HandoffGit(searchPath: emptyPath);
+
+        var revision = reader.Read(repo);
+
+        Assert.Null(revision);
+    }
+
+    [Fact]
+    public void Read_WhenNotAGitRepository_ReturnsNull()
+    {
+        var plain = _dir.Sub("plain");
+        Directory.CreateDirectory(plain);
+        var reader = new HandoffGit();
+
+        var revision = reader.Read(plain);
+
+        Assert.Null(revision);
+    }
+
+    [Fact]
+    public void Read_WhenRepositoryHasNoCommits_ReturnsNull()
+    {
+        var repo = _dir.Sub("empty-repo");
+        Directory.CreateDirectory(repo);
+        RunGit(repo, "init", "-b", "main");
+        var reader = new HandoffGit();
+
+        var revision = reader.Read(repo);
+
+        Assert.Null(revision);
+    }
+
+    [Fact]
+    public void BuildArguments_DisablesFsmonitorOnStatusControl()
+    {
+        var repo = InitRepo();
+        var controlMarker = Path.Combine(repo, "fsmonitor-control.txt").Replace('\\', '/');
+        var hook = Path.Combine(repo, "fsmonitor-hook.sh").Replace('\\', '/');
+        File.WriteAllText(hook, $"#!/bin/sh\necho ran > \"{controlMarker}\"\n");
+        RunGit(repo, "config", "core.fsmonitor", hook);
+
+        // Control: plain git status invokes the fsmonitor hook.
+        RunGit(repo, "status");
+        Assert.True(File.Exists(controlMarker));
+
+        File.Delete(controlMarker);
+        // Guarded: BuildArguments disables core.fsmonitor so the hook does not run.
+        RunGit(repo, HandoffGit.BuildArguments("status"));
+        Assert.False(File.Exists(controlMarker));
+    }
+
+    [Fact]
+    public void Read_OnNestedEmptyGitDir_ReturnsNull()
+    {
+        var parent = InitRepo("parent-repo");
+        var nested = Path.Combine(parent, "nested");
+        Directory.CreateDirectory(Path.Combine(nested, ".git"));
+        var reader = new HandoffGit();
+
+        var revision = reader.Read(nested);
+
+        Assert.Null(revision);
+    }
+
+    [Fact]
+    public void Read_WhenTagSharesBranchName_ReturnsPlainBranchName()
+    {
+        var repo = InitRepo("tag-collision");
+        var expectedCommit = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        RunGit(repo, "tag", "main");
+        var reader = new HandoffGit();
+
+        var revision = reader.Read(repo);
+
+        Assert.NotNull(revision);
+        Assert.Equal(expectedCommit, revision.Commit);
+        Assert.Equal("main", revision.Branch);
+    }
+
+    [Fact]
+    public void Read_WhenGitExecutableInvalid_ReturnsNull()
+    {
+        var repo = InitRepo("bad-git");
+        var fakeBin = _dir.Sub("fake-bin");
+        Directory.CreateDirectory(fakeBin);
+        File.WriteAllText(Path.Combine(fakeBin, OperatingSystem.IsWindows() ? "git.exe" : "git"), "not an executable");
+        var reader = new HandoffGit(searchPath: fakeBin);
+
+        var revision = reader.Read(repo);
+
+        Assert.Null(revision);
+    }
+
+    [Fact]
+    public void Read_WhenGitTimesOut_ReturnsNull()
+    {
+        var repo = InitRepo("timeout-git");
+        var reader = new HandoffGit(timeout: TimeSpan.FromTicks(1));
+
+        var revision = reader.Read(repo);
+
+        Assert.Null(revision);
+    }
+
+    [Fact]
+    public void BuildArguments_DisablesOptionalLocksFsmonitorAndExternalDiff()
+    {
+        var args = HandoffGit.BuildArguments("rev-parse", "--verify", "HEAD");
+
+        Assert.Contains("--no-optional-locks", args);
+        Assert.Contains("core.fsmonitor=false", args);
+        Assert.Contains("diff.external=", args);
+        Assert.Contains("gc.auto=0", args);
+        Assert.Contains("rev-parse", args);
+    }
+
+    [Fact]
+    public void Read_OnLinkedWorktreeWithGitFile_ReturnsCommitAndBranch()
+    {
+        var repo = InitRepo();
+        var expectedCommit = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        var worktree = _dir.Sub("linked-worktree");
+        RunGit(repo, "worktree", "add", "-b", "feature", worktree);
+        Assert.True(File.Exists(Path.Combine(worktree, ".git")));
+        var reader = new HandoffGit();
+
+        var revision = reader.Read(worktree);
+
+        Assert.NotNull(revision);
+        Assert.Equal(expectedCommit, revision.Commit);
+        Assert.Equal("feature", revision.Branch);
+    }
+
+    [Theory]
+    [InlineData("not-a-commit")]
+    [InlineData("zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz")]
+    [InlineData("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+    public void IsFullCommitId_InvalidValues_ReturnsFalse(string value) =>
+        Assert.False(HandoffGit.IsFullCommitId(value));
+}

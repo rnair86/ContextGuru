@@ -52,6 +52,7 @@ ConfigureLogging(builder, dbPath);
 builder.Services.AddMcpServer().WithStdioServerTransport().WithTools<ContextTools>();
 // Always registered so the tools can be built. With no usable path the store is never used: tools return the faulted migration first.
 builder.Services.AddSingleton<IProjectResolver, FileSystemProjectResolver>();
+builder.Services.AddSingleton<IGitRevisionReader, HandoffGit>();
 builder.Services.AddSingleton<IContextStore>(new SqliteContextStore(dbPath ?? "", TimeProvider.System));
 builder.Services.AddSingleton<IStartupMigration>(migration);
 builder.Services.AddSingleton<ContextOperations>();

@@ -50,7 +50,8 @@ public sealed class ContextTools(ContextOperations operations, ILogger<ContextTo
             output.Saved.Overwritten,
             output.Saved.PreviousUpdatedAt is { } t ? Results.Timestamp(t) : null,
             output.Saved.PreviousSummary,
-            ProjectResult.From(output.Project)));
+            ProjectResult.From(output.Project),
+            output.Warning));
     }
 
     [McpServerTool(Name = "get_context", ReadOnly = true)]

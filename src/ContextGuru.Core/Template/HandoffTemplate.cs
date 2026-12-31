@@ -8,6 +8,7 @@ public static partial class HandoffTemplate
 {
     public const int MaxSummaryLength = 200;
     public const int MaxBodyLength = 20_000;
+    public const string GitRevisionHeading = "Git revision (v1)";
 
     static readonly string[] Required = ["Goal", "Done", "Decisions", "Open tasks", "Next steps"];
     const string RequiredList = "Goal, Done, Decisions, Open tasks, Next steps";
@@ -36,7 +37,13 @@ public static partial class HandoffTemplate
         if (b.Length == 0) errors.Add(new("body", "Body is empty."));
         else if (b.Length > MaxBodyLength) errors.Add(new("body", $"Body is {b.Length} characters; the maximum is {MaxBodyLength}."));
 
-        var found = ParseHeadings(body).Select(h => Array.FindIndex(Required, r => r.Equals(h.Text, StringComparison.OrdinalIgnoreCase)))
+        var headings = ParseHeadings(body);
+        if (ContainsReservedHeading(body))
+        {
+            errors.Add(new("body", $"Heading \"## {GitRevisionHeading}\" is reserved for server-derived metadata."));
+        }
+
+        var found = headings.Select(h => Array.FindIndex(Required, r => r.Equals(h.Text, StringComparison.OrdinalIgnoreCase)))
             .Where(i => i >= 0).ToList();
 
         foreach (var (name, i) in Required.Select((n, i) => (n, i)))
@@ -86,7 +93,73 @@ public static partial class HandoffTemplate
     public static string BadNameMessage(string name) =>
         $"Name \"{name}\" is not valid. Use lower-case letters, digits, \"-\" and \"_\", starting with a letter or digit, up to 64 characters.";
 
-    static string[] SplitLines(string text) => text.Split(["\r\n", "\n"], StringSplitOptions.None);
+    public static string FormatGitRevision(string commit, string? branch) =>
+        branch is null
+            ? $"## {GitRevisionHeading}\n- Commit: {commit}"
+            : $"## {GitRevisionHeading}\n- Commit: {commit}\n- Branch: {branch}";
+
+    static string[] SplitLines(string text) => text.Split(["\r\n", "\n", "\r"], StringSplitOptions.None);
+
+    /// <summary>Returns the opening fence marker when the body ends inside an unclosed code fence, or null otherwise.</summary>
+    public static string? OpenFence(string body)
+    {
+        string? fence = null;
+        foreach (var line in SplitLines(body))
+        {
+            var marker = FenceMarker(line);
+            if (fence is null)
+            {
+                if (marker is not null) fence = marker;
+            }
+            else if (marker == fence) fence = null;
+        }
+        return fence;
+    }
+
+    static string? FenceMarker(string line) =>
+        line.StartsWith("```", StringComparison.Ordinal) ? "```" : line.StartsWith("~~~", StringComparison.Ordinal) ? "~~~" : null;
+
+    static bool ContainsReservedHeading(string body)
+    {
+        string? fence = null;
+        foreach (var line in SplitLines(body))
+        {
+            var marker = FenceMarker(line);
+            if (fence is null)
+            {
+                if (marker is not null) fence = marker;
+                else if (IsReservedHeadingLine(line)) return true;
+            }
+            else if (marker == fence) fence = null;
+        }
+        return false;
+    }
+
+    static bool IsReservedHeadingLine(string line)
+    {
+        var leadingSpaces = 0;
+        while (leadingSpaces < line.Length && leadingSpaces < 3 && line[leadingSpaces] == ' ')
+        {
+            leadingSpaces++;
+        }
+        var trimmedStart = line[leadingSpaces..];
+        if (!trimmedStart.StartsWith("##", StringComparison.Ordinal) || trimmedStart.Length <= 2 || trimmedStart[2] is not (' ' or '\t'))
+        {
+            return false;
+        }
+        var text = trimmedStart[3..].Trim(' ', '\t');
+        // Strip optional CommonMark ATX closing hash sequence (one or more '#' preceded by space/tab).
+        var closingStart = text.Length;
+        while (closingStart > 0 && text[closingStart - 1] == '#')
+        {
+            closingStart--;
+        }
+        if (closingStart < text.Length && closingStart > 0 && text[closingStart - 1] is ' ' or '\t')
+        {
+            text = text[..closingStart].TrimEnd(' ', '\t');
+        }
+        return text.Equals(GitRevisionHeading, StringComparison.OrdinalIgnoreCase);
+    }
 
     sealed record Heading(string Text, int Line);
 
@@ -99,7 +172,7 @@ public static partial class HandoffTemplate
         for (var i = 0; i < lines.Length; i++)
         {
             var line = lines[i];
-            var marker = line.StartsWith("```", StringComparison.Ordinal) ? "```" : line.StartsWith("~~~", StringComparison.Ordinal) ? "~~~" : null;
+            var marker = FenceMarker(line);
             if (fence is null)
             {
                 if (marker is not null) fence = marker;

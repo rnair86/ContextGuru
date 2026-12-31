@@ -229,6 +229,110 @@ public partial class ContextOperationsTests
         Assert.Single(outcome.Value!.Items);
     }
 
+    [Fact]
+    public async Task Save_WithGitRevision_AppendsVersionedSection()
+    {
+        var store = new FakeContextStore();
+        var commit = new string('a', 40);
+        var git = new FakeGitRevisionReader(new GitRevision(commit, "main"));
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver(), git);
+
+        var outcome = await ops.SaveAsync("Summary", ValidBody, name: "auth", projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        Assert.Null(outcome.Value!.Warning);
+        var saved = store.SavedRecords["auth"];
+        Assert.Contains(HandoffTemplate.FormatGitRevision(commit, "main"), saved.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Save_WithDetachedHeadGitRevision_AppendsOnlyCommit()
+    {
+        var store = new FakeContextStore();
+        var commit = new string('b', 40);
+        var git = new FakeGitRevisionReader(new GitRevision(commit, null));
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver(), git);
+
+        var outcome = await ops.SaveAsync("Summary", ValidBody, name: "auth", projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        Assert.Null(outcome.Value!.Warning);
+        var saved = store.SavedRecords["auth"];
+        Assert.Contains($"- Commit: {commit}", saved.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("- Branch:", saved.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Save_WhenGitRevisionOverflowsMaxBodyLength_OmitsSectionWithWarning()
+    {
+        var store = new FakeContextStore();
+        var commit = new string('c', 40);
+        var git = new FakeGitRevisionReader(new GitRevision(commit, "main"));
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver(), git);
+        var body = ValidBody + new string('x', HandoffTemplate.MaxBodyLength - ValidBody.Length);
+
+        var outcome = await ops.SaveAsync("Summary", body, name: "auth", projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        Assert.NotNull(outcome.Value!.Warning);
+        Assert.Contains("omitted", outcome.Value.Warning, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("## Git revision (v1)", store.SavedRecords["auth"].Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Save_WhenGitRevisionFitsExactlyAtMaxBodyLength_AppendsSectionWithoutWarning()
+    {
+        var store = new FakeContextStore();
+        var commit = new string('d', 40);
+        var git = new FakeGitRevisionReader(new GitRevision(commit, "main"));
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver(), git);
+        var section = HandoffTemplate.FormatGitRevision(commit, "main");
+        var suffixLen = $"\n\n{section}".Length;
+        var body = ValidBody + new string('x', HandoffTemplate.MaxBodyLength - ValidBody.Length - suffixLen);
+
+        var outcome = await ops.SaveAsync("Summary", body, name: "auth", projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        Assert.Null(outcome.Value!.Warning);
+        Assert.Equal(HandoffTemplate.MaxBodyLength, store.SavedRecords["auth"].Body.Trim().Length);
+        Assert.Contains(section, store.SavedRecords["auth"].Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Save_WhenBodyEndsWithUnclosedFence_ClosesFenceBeforeGitRevisionSection()
+    {
+        var store = new FakeContextStore();
+        var commit = new string('e', 40);
+        var git = new FakeGitRevisionReader(new GitRevision(commit, "main"));
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver(), git);
+        var body = ValidBody + "```text\nunclosed";
+
+        var outcome = await ops.SaveAsync("Summary", body, name: "auth", projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        var saved = store.SavedRecords["auth"].Body;
+        Assert.Null(HandoffTemplate.OpenFence(saved));
+        Assert.Contains($"```\n\n{HandoffTemplate.FormatGitRevision(commit, "main")}", saved, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Save_WhenCallerSuppliesReservedGitRevisionSection_ReturnsValidationError()
+    {
+        var store = new FakeContextStore();
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver());
+
+        var outcome = await ops.SaveAsync("Summary", ValidBody + "## Git revision (v1)\n- Commit: fake\n", name: "auth", projectPath: "/repo");
+
+        Assert.True(outcome.IsError);
+        Assert.Contains("reserved", outcome.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(store.SavedRecords);
+    }
+
+    sealed class FakeGitRevisionReader(GitRevision? revision) : IGitRevisionReader
+    {
+        public GitRevision? Read(string projectPath) => revision;
+    }
+
     [GeneratedRegex(@"^<<<HANDOFF (?<id>[0-9a-f]{8}) BEGIN>>>\n(?<body>[\s\S]*)\n<<<HANDOFF (?<endId>[0-9a-f]{8}) END>>>$")]
     private static partial Regex HandoffEnvelopeRegex();
 

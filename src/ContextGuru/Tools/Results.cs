@@ -19,7 +19,8 @@ public sealed record SaveContextResult(
     [property: JsonPropertyName("overwritten")] bool Overwritten,
     [property: JsonPropertyName("previous_updated_at")] string? PreviousUpdatedAt,
     [property: JsonPropertyName("previous_summary")] string? PreviousSummary,
-    [property: JsonPropertyName("project")] ProjectResult Project);
+    [property: JsonPropertyName("project")] ProjectResult Project,
+    [property: JsonPropertyName("warning")] string? Warning = null);
 
 public sealed record GetContextFound(
     [property: JsonPropertyName("found")] bool Found,

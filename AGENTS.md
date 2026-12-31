@@ -54,8 +54,8 @@ xUnit v2 (`xunit` 2.9.3) in `tests/ContextGuru.Tests` (325 tests). `TempDir` giv
 ## Project structure
 - `docs/designs/contextguru.md`: the design and 34-item implementation plan (phases 0 to 5)
 - `private/`: gitignored local notes (spike, acceptance, plan, reviews), not published
-- `src/ContextGuru.Core`: class library with zero NuGet packages (`Models/`, `Template/HandoffTemplate.cs`, `Projects/` with `ProjectKey` and `IProjectResolver`, `Storage/` seams `IContextStore`/`IStartupMigration`/`IDatabaseDiagnostics`, `Operations/` deep modules `ContextOperations` and `DiagnosticsRunner`, `Install/` pure targets, contracts, template renderer and embedded command templates)
-- `src/ContextGuru.Infrastructure`: class library referencing `ContextGuru.Core` and `Microsoft.Data.Sqlite` (`Storage/` SQLite store, migrations, startup migration and diagnostics; `Projects/FileSystemProjectResolver.cs`; `Install/` atomic file writer, JSON registrar (claude, cursor, antigravity), CLI registrars (Codex, OpenCode, Grok, Muse), `StrictJsonConfig`, `AgentCli` shared CLI helpers, `AgentInstaller`)
+- `src/ContextGuru.Core`: class library with zero NuGet packages (`Models/`, `Template/HandoffTemplate.cs`, `Projects/` with `ProjectKey`, `IProjectResolver` and `IGitRevisionReader`, `Storage/` seams `IContextStore`/`IStartupMigration`/`IDatabaseDiagnostics`, `Operations/` deep modules `ContextOperations` and `DiagnosticsRunner`, `Install/` pure targets, contracts, template renderer and embedded command templates)
+- `src/ContextGuru.Infrastructure`: class library referencing `ContextGuru.Core` and `Microsoft.Data.Sqlite` (`BoundedProcess.cs`; `Storage/` SQLite store, migrations, startup migration and diagnostics; `Projects/FileSystemProjectResolver.cs` and `Projects/HandoffGit.cs`; `Install/` atomic file writer, JSON registrar (claude, cursor, antigravity), CLI registrars (Codex, OpenCode, Grok, Muse), `StrictJsonConfig`, `AgentCli` shared CLI helpers, `AgentInstaller`)
 - `src/ContextGuru`: thin console host packaged as a `dotnet tool` (`Program.cs`, `Doctor.cs`, `Tools/` thin MCP adapter and wire records, `Install/Installer.cs` CLI runner)
 - `tests/ContextGuru.Tests`: xUnit tests plus `TempDir`, `FixedTimeProvider` and `ServerProcess`/`ServerSession` helpers
 - `local/`: `build.ps1` and `install.ps1` (Windows)
@@ -112,7 +112,7 @@ Carried over from the design:
 - WAL needs a local disk. Network or synced folders can corrupt the database.
 - Several agent processes share one database file, so every write is a short `BEGIN IMMEDIATE` transaction. Codes 5 and 6 map to `DatabaseBusyException`.
 - Stored handoff text is untrusted. `get_context` wraps the body in `<<<HANDOFF {id} BEGIN/END>>>` with a random id and returns `agent_instructions`.
-- Project identity uses the `projectPath` argument, then MCP roots, then the server working folder. The `.git` walk is done by hand, not by calling `git`.
+- Project identity uses the `projectPath` argument, then MCP roots, then the server working folder. The `.git` walk is done by hand without calling `git`. Saving a handoff does run bounded read-only `git` calls via `HandoffGit` to record the commit and optional branch.
 <!-- agents-md:end id=gotchas -->
 
 <!-- agents-md:begin id=security -->
