@@ -54,6 +54,13 @@ public sealed partial class StdioToolTests : IAsyncLifetime
             {
                 await _server.DisposeAsync();
             }
+            if (Directory.Exists(_dir.Path))
+            {
+                foreach (var file in Directory.EnumerateFiles(_dir.Path, "*", SearchOption.AllDirectories))
+                {
+                    File.SetAttributes(file, FileAttributes.Normal);
+                }
+            }
             _dir.Dispose();
         }
     }
@@ -70,10 +77,10 @@ public sealed partial class StdioToolTests : IAsyncLifetime
     static CancellationToken Timeout() => new CancellationTokenSource(TimeSpan.FromSeconds(30)).Token;
 
     /// <summary>Starts the server once. The test owns the process, so it can kill it on timeout. Stderr is drained so a full pipe cannot block the server.</summary>
-    async Task Start(string? dbPath = null, string? workingFolder = null, McpClientOptions? options = null)
+    async Task Start(string? dbPath = null, string? workingFolder = null, McpClientOptions? options = null, IDictionary<string, string>? env = null)
     {
         var ct = Timeout();
-        _server = ServerProcess.Start(dbPath ?? _db, workingFolder: workingFolder ?? _dir.Sub("work"));
+        _server = ServerProcess.Start(dbPath ?? _db, workingFolder: workingFolder ?? _dir.Sub("work"), env: env);
         _ = _server.StandardError.ReadToEndAsync();
         var transport = new StreamClientTransport(_server.StandardInput.BaseStream, _server.StandardOutput.BaseStream);
         _client = await McpClient.CreateAsync(transport, options, cancellationToken: ct);
@@ -817,5 +824,110 @@ public sealed partial class StdioToolTests : IAsyncLifetime
                 await b.DisposeAsync();
             }
         }
+    }
+
+    static string RunGit(string workingDirectory, params string[] args)
+    {
+        var info = new System.Diagnostics.ProcessStartInfo("git")
+        {
+            WorkingDirectory = workingDirectory,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        info.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
+        foreach (var arg in args)
+        {
+            info.ArgumentList.Add(arg);
+        }
+        using var process = System.Diagnostics.Process.Start(info)!;
+        var stdout = process.StandardOutput.ReadToEnd();
+        var stderr = process.StandardError.ReadToEnd();
+        Assert.True(process.WaitForExit(10_000), $"git timed out: {string.Join(' ', args)}");
+        Assert.True(process.ExitCode == 0, $"git failed ({process.ExitCode}): {stderr}");
+        return stdout.Trim();
+    }
+
+    string InitGitRepo(string name)
+    {
+        var repo = _dir.Sub(name);
+        Directory.CreateDirectory(repo);
+        RunGit(repo, "init", "-b", "main");
+        RunGit(repo, "config", "user.name", "ContextGuru Test");
+        RunGit(repo, "config", "user.email", "test@example.com");
+        File.WriteAllText(Path.Combine(repo, "file.txt"), "hello");
+        RunGit(repo, "add", "file.txt");
+        RunGit(repo, "-c", "commit.gpgsign=false", "commit", "-m", "initial");
+        return repo;
+    }
+
+    [Fact]
+    public async Task SaveAndGet_OnGitBranch_PreservesFullCommitAndBranch()
+    {
+        var gitRepo = InitGitRepo("git-branch");
+        var commit = RunGit(gitRepo, "rev-parse", "--verify", "HEAD");
+
+        var save = Json(await Call("save_context", new() { ["summary"] = "branch test", ["body"] = Valid, ["name"] = "rev", ["projectPath"] = gitRepo }));
+        Assert.Equal(JsonValueKind.Null, save.GetProperty("warning").ValueKind);
+
+        var body = Json(await Call("get_context", new() { ["name"] = "rev", ["projectPath"] = gitRepo })).GetProperty("body").GetString()!;
+        Assert.Contains("## Git revision (v1)", body, StringComparison.Ordinal);
+        Assert.Contains($"- Commit: {commit}", body, StringComparison.Ordinal);
+        Assert.Contains("- Branch: main", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SaveAndGet_WhenGitUnavailable_SucceedsWithoutMetadata()
+    {
+        var gitRepo = InitGitRepo("git-unavailable");
+        var emptyPath = _dir.Sub("empty-path");
+        Directory.CreateDirectory(emptyPath);
+        await Start(env: new Dictionary<string, string> { ["PATH"] = emptyPath });
+
+        var save = Json(await Call("save_context", new() { ["summary"] = "no git", ["body"] = Valid, ["name"] = "rev", ["projectPath"] = gitRepo }));
+        Assert.Equal(JsonValueKind.Null, save.GetProperty("warning").ValueKind);
+
+        var body = Json(await Call("get_context", new() { ["name"] = "rev", ["projectPath"] = gitRepo })).GetProperty("body").GetString()!;
+        Assert.DoesNotContain("## Git revision (v1)", body, StringComparison.Ordinal);
+        Assert.Contains("## Goal", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SaveAndGet_OnDetachedHead_RecordsOnlyCommit()
+    {
+        var gitRepo = InitGitRepo("git-detached");
+        var commit = RunGit(gitRepo, "rev-parse", "--verify", "HEAD");
+        RunGit(gitRepo, "checkout", "--detach", commit);
+
+        var save = Json(await Call("save_context", new() { ["summary"] = "detached", ["body"] = Valid, ["name"] = "rev", ["projectPath"] = gitRepo }));
+        Assert.Equal(JsonValueKind.Null, save.GetProperty("warning").ValueKind);
+
+        var body = Json(await Call("get_context", new() { ["name"] = "rev", ["projectPath"] = gitRepo })).GetProperty("body").GetString()!;
+        Assert.Contains("## Git revision (v1)", body, StringComparison.Ordinal);
+        Assert.Contains($"- Commit: {commit}", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("- Branch:", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SaveAndGet_WhenGitRevisionOverflowsBodyLimit_OmitsMetadataWithWarning()
+    {
+        var gitRepo = InitGitRepo("git-overflow");
+        var fullBody = Valid + new string('x', ContextGuru.Core.Template.HandoffTemplate.MaxBodyLength - Valid.Length);
+
+        var save = Json(await Call("save_context", new() { ["summary"] = "overflow", ["body"] = fullBody, ["name"] = "rev", ["projectPath"] = gitRepo }));
+        Assert.Equal(JsonValueKind.String, save.GetProperty("warning").ValueKind);
+        Assert.Contains("omitted", save.GetProperty("warning").GetString(), StringComparison.OrdinalIgnoreCase);
+
+        var body = Json(await Call("get_context", new() { ["name"] = "rev", ["projectPath"] = gitRepo })).GetProperty("body").GetString()!;
+        Assert.DoesNotContain("## Git revision (v1)", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Save_WithCallerReservedGitRevisionHeading_ReturnsError()
+    {
+        var result = await Save(body: Valid + "## Git revision (v1)\n- Commit: fake\n");
+        Assert.True(result.IsError);
+        Assert.Contains("reserved", Text(result), StringComparison.OrdinalIgnoreCase);
     }
 }

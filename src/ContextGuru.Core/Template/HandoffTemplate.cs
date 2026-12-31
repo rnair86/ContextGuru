@@ -8,6 +8,7 @@ public static partial class HandoffTemplate
 {
     public const int MaxSummaryLength = 200;
     public const int MaxBodyLength = 20_000;
+    public const string GitRevisionHeading = "Git revision (v1)";
 
     static readonly string[] Required = ["Goal", "Done", "Decisions", "Open tasks", "Next steps"];
     const string RequiredList = "Goal, Done, Decisions, Open tasks, Next steps";
@@ -36,7 +37,13 @@ public static partial class HandoffTemplate
         if (b.Length == 0) errors.Add(new("body", "Body is empty."));
         else if (b.Length > MaxBodyLength) errors.Add(new("body", $"Body is {b.Length} characters; the maximum is {MaxBodyLength}."));
 
-        var found = ParseHeadings(body).Select(h => Array.FindIndex(Required, r => r.Equals(h.Text, StringComparison.OrdinalIgnoreCase)))
+        var headings = ParseHeadings(body);
+        if (headings.Any(h => h.Text.Equals(GitRevisionHeading, StringComparison.OrdinalIgnoreCase)))
+        {
+            errors.Add(new("body", $"Heading \"## {GitRevisionHeading}\" is reserved for server-derived metadata."));
+        }
+
+        var found = headings.Select(h => Array.FindIndex(Required, r => r.Equals(h.Text, StringComparison.OrdinalIgnoreCase)))
             .Where(i => i >= 0).ToList();
 
         foreach (var (name, i) in Required.Select((n, i) => (n, i)))
@@ -85,6 +92,11 @@ public static partial class HandoffTemplate
 
     public static string BadNameMessage(string name) =>
         $"Name \"{name}\" is not valid. Use lower-case letters, digits, \"-\" and \"_\", starting with a letter or digit, up to 64 characters.";
+
+    public static string FormatGitRevision(string commit, string? branch) =>
+        branch is null
+            ? $"## {GitRevisionHeading}\n- Commit: {commit}"
+            : $"## {GitRevisionHeading}\n- Commit: {commit}\n- Branch: {branch}";
 
     static string[] SplitLines(string text) => text.Split(["\r\n", "\n"], StringSplitOptions.None);
 

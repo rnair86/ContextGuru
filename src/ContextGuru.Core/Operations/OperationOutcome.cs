@@ -40,7 +40,7 @@ public sealed class OperationOutcome<T>
     public static OperationOutcome<T> Error(string message) => new(true, message, default);
 }
 
-public sealed record SaveContextOutput(SaveResult Saved, ProjectInfo Project);
+public sealed record SaveContextOutput(SaveResult Saved, ProjectInfo Project, string? Warning = null);
 
 public sealed record FoundContext(ContextRecord Record, string WrappedBody, string AgentInstructions);
 

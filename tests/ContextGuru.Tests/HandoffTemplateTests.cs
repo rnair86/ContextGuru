@@ -164,4 +164,38 @@ public class HandoffTemplateTests
     public void BadNameMessage_MatchesSpec() =>
         Assert.Equal("Name \"A b\" is not valid. Use lower-case letters, digits, \"-\" and \"_\", starting with a letter or digit, up to 64 characters.",
             HandoffTemplate.BadNameMessage("A b"));
+
+    [Theory]
+    [InlineData("## Git revision (v1)\n- Commit: abc\n")]
+    [InlineData("##  git revision (v1)  \n- Commit: abc\n")]
+    public void Validate_ReservedGitRevisionHeading_ReportsError(string section) =>
+        Assert.Contains(
+            Messages("s", Valid + section),
+            m => m == "Heading \"## Git revision (v1)\" is reserved for server-derived metadata.");
+
+    [Fact]
+    public void Validate_ReservedGitRevisionHeadingInsideFence_IsAllowed() =>
+        Assert.Empty(HandoffTemplate.Validate("s", Valid + "```\n## Git revision (v1)\n- Commit: abc\n```\n"));
+
+    [Fact]
+    public void FormatGitRevision_WithBranch_IncludesCommitAndBranch()
+    {
+        var commit = new string('a', 40);
+        var formatted = HandoffTemplate.FormatGitRevision(commit, "main");
+        Assert.Equal($"## Git revision (v1)\n- Commit: {commit}\n- Branch: main", formatted);
+    }
+
+    [Fact]
+    public void FormatGitRevision_DetachedHead_IncludesOnlyCommit()
+    {
+        var commit = new string('b', 40);
+        var formatted = HandoffTemplate.FormatGitRevision(commit, null);
+        Assert.Equal($"## Git revision (v1)\n- Commit: {commit}", formatted);
+    }
+
+    [Fact]
+    public void Validate_FormattedGitRevisionAppendedToValidBody_IsRejectedAsReserved() =>
+        Assert.Contains(
+            Messages("s", Valid + "\n" + HandoffTemplate.FormatGitRevision(new string('a', 40), "main")),
+            m => m == "Heading \"## Git revision (v1)\" is reserved for server-derived metadata.");
 }
