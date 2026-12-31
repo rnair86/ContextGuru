@@ -1,5 +1,3 @@
-using System.ComponentModel;
-using System.Diagnostics;
 using System.Security.AccessControl;
 using ContextGuru.Core.Install;
 
@@ -40,23 +38,8 @@ internal static class AgentCli
             ? $"Could not find {spec.Command} on the PATH. {hint}"
             : $"Could not find {spec.Command} on the PATH. Install the {spec.DisplayName} and try again.");
 
-    internal static string? TryFind(AgentCliSpec spec, string? searchPath)
-    {
-        IReadOnlyList<string> names = OperatingSystem.IsWindows() ? spec.WindowsFileNames : [spec.Command];
-        var folders = (searchPath ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        foreach (var folder in folders.Where(Path.IsPathFullyQualified))
-        {
-            foreach (var name in names)
-            {
-                var path = Path.Combine(folder, name);
-                if (File.Exists(path))
-                {
-                    return path;
-                }
-            }
-        }
-        return null;
-    }
+    internal static string? TryFind(AgentCliSpec spec, string? searchPath) =>
+        BoundedProcess.TryFind(spec.Command, spec.WindowsFileNames, searchPath);
 
     static readonly TimeSpan ProcessTimeout = TimeSpan.FromSeconds(30);
     const int MaxOutputChars = 1024 * 1024;
@@ -128,96 +111,20 @@ internal static class AgentCli
     internal static (int Code, string Stdout, string Stderr) RunCore(AgentCliSpec spec, string cliPath, string home, string workingDirectory,
         TimeSpan timeout, int maxOutputChars, string[] args)
     {
-        var info = new ProcessStartInfo(cliPath)
-        {
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-            WorkingDirectory = workingDirectory,
-        };
-        foreach (var arg in args)
-        {
-            info.ArgumentList.Add(arg);
-        }
-        if (spec.HomeVariable is { } homeVariable)
-        {
-            info.Environment[homeVariable] = home;
-        }
-
-        Process process;
-        try
-        {
-            process = Process.Start(info)!;
-        }
-        catch (Win32Exception e)
-        {
-            throw new InstallerException($"Could not start {cliPath}: {e.Message}");
-        }
-        using (process)
-        {
-            process.StandardInput.Close();
-            using var cts = new CancellationTokenSource(timeout);
-            try
-            {
-                var stdout = ReadBoundedAsync(spec.Command, process.StandardOutput, maxOutputChars, cts.Token);
-                var stderr = ReadBoundedAsync(spec.Command, process.StandardError, maxOutputChars, cts.Token);
-                var waitTask = process.WaitForExitAsync(cts.Token);
-                var pending = new List<Task> { waitTask, stdout, stderr };
-                while (pending.Count > 0)
-                {
-                    var finished = Task.WhenAny(pending).GetAwaiter().GetResult();
-                    if (finished.IsFaulted || finished.IsCanceled)
-                    {
-                        finished.GetAwaiter().GetResult();
-                    }
-                    pending.Remove(finished);
-                }
-                return (process.ExitCode, stdout.GetAwaiter().GetResult(), stderr.GetAwaiter().GetResult());
-            }
-            catch (OperationCanceledException)
-            {
-                TryKillTree(process);
-                throw new InstallerException($"Timed out waiting for {spec.Command}.");
-            }
-            catch (InstallerException)
-            {
-                TryKillTree(process);
-                throw;
-            }
-        }
-    }
-
-    static void TryKillTree(Process process)
-    {
-        try
-        {
-            process.Kill(entireProcessTree: true);
-        }
-        catch (InvalidOperationException)
-        {
-            // Process already exited while redirected streams stayed open or before termination.
-        }
-    }
-
-    static async Task<string> ReadBoundedAsync(string command, StreamReader reader, int maxOutputChars, CancellationToken ct)
-    {
-        var buffer = new char[4096];
-        var result = new System.Text.StringBuilder();
-        while (true)
-        {
-            var read = await reader.ReadAsync(buffer.AsMemory(0, buffer.Length), ct).ConfigureAwait(false);
-            if (read == 0)
-            {
-                break;
-            }
-            if (result.Length + read > maxOutputChars)
-            {
-                throw new InstallerException($"{command} produced more than {maxOutputChars} characters of output.");
-            }
-            result.Append(buffer, 0, read);
-        }
-        return result.ToString();
+        Dictionary<string, string>? env = spec.HomeVariable is { } homeVariable
+            ? new Dictionary<string, string> { [homeVariable] = home }
+            : null;
+        var output = BoundedProcess.Run(
+            spec.Command,
+            cliPath,
+            workingDirectory,
+            timeout,
+            maxOutputChars,
+            args,
+            env,
+            onStartError: message => throw new InstallerException($"Could not start {cliPath}: {message}"),
+            onTimeout: () => throw new InstallerException($"Timed out waiting for {spec.Command}."),
+            onOutputLimitExceeded: limit => throw new InstallerException($"{spec.Command} produced more than {limit} characters of output."));
+        return (output.ExitCode, output.Stdout, output.Stderr);
     }
 }

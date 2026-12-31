@@ -280,6 +280,25 @@ public partial class ContextOperationsTests
     }
 
     [Fact]
+    public async Task Save_WhenGitRevisionFitsExactlyAtMaxBodyLength_AppendsSectionWithoutWarning()
+    {
+        var store = new FakeContextStore();
+        var commit = new string('d', 40);
+        var git = new FakeGitRevisionReader(new GitRevision(commit, "main"));
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver(), git);
+        var section = HandoffTemplate.FormatGitRevision(commit, "main");
+        var suffixLen = $"\n\n{section}".Length;
+        var body = ValidBody + new string('x', HandoffTemplate.MaxBodyLength - ValidBody.Length - suffixLen);
+
+        var outcome = await ops.SaveAsync("Summary", body, name: "auth", projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        Assert.Null(outcome.Value!.Warning);
+        Assert.Equal(HandoffTemplate.MaxBodyLength, store.SavedRecords["auth"].Body.Trim().Length);
+        Assert.Contains(section, store.SavedRecords["auth"].Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Save_WhenCallerSuppliesReservedGitRevisionSection_ReturnsValidationError()
     {
         var store = new FakeContextStore();

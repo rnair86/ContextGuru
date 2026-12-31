@@ -42,7 +42,9 @@ public sealed class FileSystemProjectResolver : IProjectResolver
         return new ProjectInfo(name, root, key, source, warning);
     }
 
-    public bool HasGitMetadata(string projectPath)
+    public bool HasGitMetadata(string projectPath) => HasGitMarker(projectPath);
+
+    internal static bool HasGitMarker(string projectPath)
     {
         var git = Path.Combine(projectPath, ".git");
         return Directory.Exists(git) || File.Exists(git);
@@ -69,8 +71,7 @@ public sealed class FileSystemProjectResolver : IProjectResolver
     {
         for (var dir = start; dir is not null; dir = Directory.GetParent(dir)?.FullName)
         {
-            var git = Path.Combine(dir, ".git");
-            if (Directory.Exists(git) || File.Exists(git)) return dir;
+            if (HasGitMarker(dir)) return dir;
         }
         return start;
     }

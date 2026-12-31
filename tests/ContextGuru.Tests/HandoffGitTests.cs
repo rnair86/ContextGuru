@@ -149,4 +149,28 @@ public sealed class HandoffGitTests : IDisposable
         Assert.Contains("gc.auto=0", args);
         Assert.Contains("rev-parse", args);
     }
+
+    [Fact]
+    public void Read_OnLinkedWorktreeWithGitFile_ReturnsCommitAndBranch()
+    {
+        var repo = InitRepo();
+        var expectedCommit = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        var worktree = _dir.Sub("linked-worktree");
+        RunGit(repo, "worktree", "add", "-b", "feature", worktree);
+        Assert.True(File.Exists(Path.Combine(worktree, ".git")));
+        var reader = new HandoffGit();
+
+        var revision = reader.Read(worktree);
+
+        Assert.NotNull(revision);
+        Assert.Equal(expectedCommit, revision.Commit);
+        Assert.Equal("feature", revision.Branch);
+    }
+
+    [Theory]
+    [InlineData("not-a-commit")]
+    [InlineData("zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz")]
+    [InlineData("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+    public void IsFullCommitId_InvalidValues_ReturnsFalse(string value) =>
+        Assert.False(HandoffGit.IsFullCommitId(value));
 }

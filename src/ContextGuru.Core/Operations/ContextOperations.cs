@@ -55,6 +55,7 @@ public sealed class ContextOperations(
                     bodyToSave = candidate;
                 }
             }
+            ct.ThrowIfCancellationRequested();
             var saved = store.Save(project, normalized, summary.Trim(), bodyToSave, string.IsNullOrWhiteSpace(agent) ? null : agent.Trim());
             return OperationOutcome<SaveContextOutput>.Ok(new SaveContextOutput(saved, project, warning));
         }, ct);
