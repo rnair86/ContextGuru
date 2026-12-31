@@ -1229,6 +1229,25 @@ public class InstallerTests
         Assert.Equal(byAgent.Count, AgentTargets.Names.Distinct().Count());
     }
 
+    [Theory]
+    [InlineData("claude", "claude")]
+    [InlineData("antigravity", "agy")]
+    public void Agents_List_ClaudeAndAntigravityCliOnPath_ReportsCliEvidence(string agent, string command)
+    {
+        using var dir = new TempDir();
+        using var stub = new TempDir();
+        var target = Target(agent, dir);
+        Write(target.ConfigPath, "{}");
+        var cli = Path.Combine(stub.Path, OperatingSystem.IsWindows() ? command + ".cmd" : command);
+        File.WriteAllText(cli, "");
+
+        var (code, output, error) = RunAgents(dir, stub.Path);
+
+        Assert.Equal(0, code);
+        Assert.Equal("", error);
+        Assert.Equal($"{agent}: cli {cli}" + Environment.NewLine, output);
+    }
+
     [Fact]
     public void Agents_List_CliBackedAgentWithoutCliOnPath_ReportsConfigEvidence()
     {
