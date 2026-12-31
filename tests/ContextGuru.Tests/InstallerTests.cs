@@ -1151,6 +1151,11 @@ public class InstallerTests
     [InlineData("uninstall", "--agent", "vim")]
     [InlineData("uninstall", "--agent", "cursor", "extra")]
     [InlineData("bogus", "--agent", "claude")]
+    [InlineData("agents")]
+    [InlineData("agents", "list")]
+    [InlineData("agents", "--list", "extra")]
+    [InlineData("agents", "--list", "--agent", "claude")]
+    [InlineData("Agents", "--list")]
     public void Run_MissingUnknownOrExtraArguments_Exit2_WithUsageOnError(params string[] args)
     {
         using var dir = new TempDir();
@@ -1222,6 +1227,68 @@ public class InstallerTests
             Assert.Equal($"{agent}: cli {path}", byAgent[agent]);
         }
         Assert.Equal(byAgent.Count, AgentTargets.Names.Distinct().Count());
+    }
+
+    [Fact]
+    public void Agents_List_CliBackedAgentWithoutCliOnPath_ReportsConfigEvidence()
+    {
+        using var dir = new TempDir();
+        using var empty = new TempDir();
+        var target = Target("codex", dir);
+        Write(target.ConfigPath, "[mcp_servers]\n");
+
+        var (code, output, error) = RunAgents(dir, empty.Path);
+
+        Assert.Equal(0, code);
+        Assert.Equal("", error);
+        Assert.Equal($"codex: config {target.ConfigPath}" + Environment.NewLine, output);
+    }
+
+    [Fact]
+    public void Agents_List_UnreadableConfig_ReportsUnknown()
+    {
+        using var dir = new TempDir();
+        var target = Target("claude", dir);
+        Write(target.ConfigPath, "{}");
+        using var held = new FileStream(target.ConfigPath, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var (code, output, error) = RunAgents(dir, "");
+
+        Assert.Equal(0, code);
+        Assert.Equal("", error);
+        var line = Assert.Single(output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+        Assert.StartsWith($"claude: unknown {target.ConfigPath}: ", line);
+    }
+
+    [Fact]
+    public void Agents_List_ConfigPathIsDirectory_ReportsUnknown()
+    {
+        using var dir = new TempDir();
+        var target = Target("cursor", dir);
+        Directory.CreateDirectory(target.ConfigPath);
+
+        var (code, output, error) = RunAgents(dir, "");
+
+        Assert.Equal(0, code);
+        Assert.Equal("", error);
+        Assert.Equal($"cursor: unknown {target.ConfigPath}: path is a directory." + Environment.NewLine, output);
+    }
+
+    [Fact]
+    public void Agents_List_UnreadableCli_ReportsUnknown()
+    {
+        using var dir = new TempDir();
+        using var stub = new TempDir();
+        var cli = Path.Combine(stub.Path, OperatingSystem.IsWindows() ? "codex.cmd" : "codex");
+        File.WriteAllText(cli, "");
+        using var held = new FileStream(cli, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var (code, output, error) = RunAgents(dir, stub.Path);
+
+        Assert.Equal(0, code);
+        Assert.Equal("", error);
+        var line = Assert.Single(output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+        Assert.StartsWith($"codex: unknown {cli}: ", line);
     }
 
     [Fact]
@@ -1326,6 +1393,8 @@ public class InstallerTests
     [Theory]
     [InlineData("bogus")]
     [InlineData("--agent", "claude")]
+    [InlineData("agents")]
+    [InlineData("agents", "--list", "extra")]
     public async Task Process_OtherArguments_Exit2_UsageNamesInstallAndUninstall(params string[] args)
     {
         using var dir = new TempDir();
@@ -1335,7 +1404,7 @@ public class InstallerTests
 
         Assert.Equal(2, result.ExitCode);
         Assert.Empty(result.Stdout);
-        Assert.Contains("install|uninstall --agent claude|codex|cursor|antigravity|opencode|grok|muse", result.Stderr);
+        Assert.Contains("install|uninstall --agent claude|codex|cursor|antigravity|opencode|grok|muse | agents --list", result.Stderr);
     }
 
     [Fact]
