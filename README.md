@@ -45,7 +45,7 @@ Both commands copy an existing agent configuration to `<file>.bak` (then `.bak.1
 contextguru agents --list
 ```
 
-This read-only check prints one line per detected agent with the evidence: `cli <path>` when Codex, OpenCode, Grok Build or Muse Code is found on PATH, otherwise `config <path>` when the agent's configuration file exists. Claude Code, Cursor and Antigravity use their configuration file. Each agent is reported once, CLI evidence first. If evidence exists but cannot be read, the line reports `unknown` with the path and reason. With no evidence it prints nothing and exits 0.
+This read-only check prints one line per detected agent with the evidence. Codex, OpenCode, Grok Build and Muse Code are checked for their CLI on PATH first; when found, the line is `cli <path>`. Otherwise their configuration file is checked, as for Claude Code, Cursor and Antigravity: `config <path>`. Each agent is reported once. If evidence exists but cannot be read, the line reports `unknown` with the path and reason. With no evidence it prints nothing and exits 0.
 
 ## Commands
 

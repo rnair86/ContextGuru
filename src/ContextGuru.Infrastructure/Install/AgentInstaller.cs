@@ -34,34 +34,18 @@ public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRe
         var detections = new List<AgentDetection>();
         foreach (var agent in AgentTargets.Names)
         {
-            AgentDetection? unknown = null;
             if (AgentCliSpecs.ForAgent(agent) is { } spec && AgentCli.TryFind(spec, path) is { } cliPath)
             {
-                var cli = Probe(agent, AgentEvidenceKind.Cli, cliPath);
-                if (cli is { IsDetected: true })
+                if (Probe(agent, AgentEvidenceKind.Cli, cliPath) is { } cli)
                 {
                     detections.Add(cli);
                     continue;
                 }
-                if (cli is not null)
-                {
-                    unknown = cli;
-                }
             }
 
-            var config = Probe(agent, AgentEvidenceKind.Config, AgentTargets.For(agent, baseFolder).ConfigPath);
-            if (config is { IsDetected: true })
+            if (Probe(agent, AgentEvidenceKind.Config, AgentTargets.For(agent, baseFolder).ConfigPath) is { } config)
             {
                 detections.Add(config);
-                continue;
-            }
-            if (config is not null && unknown is null)
-            {
-                unknown = config;
-            }
-            if (unknown is not null)
-            {
-                detections.Add(unknown);
             }
         }
         return detections;

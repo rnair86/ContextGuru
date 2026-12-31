@@ -39,6 +39,7 @@ All commands below are live on Windows (PowerShell 7.4+ for `local/` scripts):
 - Local build (restore, build, test, format): `pwsh -File local/build.ps1`
 - Local pack and global tool install: `pwsh -File local/install.ps1`
 - Run MCP server / diagnostics: `contextguru`, `contextguru --doctor`
+- Detect installed agents: `contextguru agents --list`
 - Register / unregister an agent: `contextguru install --agent claude|codex|cursor|antigravity|opencode|grok|muse`, `contextguru uninstall --agent <same list>`
 
 The spike confirmed the plain `dotnet test` forms above. `dotnet test --solution` and `--project` fail here.

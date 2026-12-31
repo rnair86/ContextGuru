@@ -1292,6 +1292,25 @@ public class InstallerTests
     }
 
     [Fact]
+    public void Agents_List_UnreadableCli_WithReadableConfig_ReportsUnknownCliEvidence()
+    {
+        using var dir = new TempDir();
+        using var stub = new TempDir();
+        var target = Target("codex", dir);
+        Write(target.ConfigPath, "[mcp_servers]\n");
+        var cli = Path.Combine(stub.Path, OperatingSystem.IsWindows() ? "codex.cmd" : "codex");
+        File.WriteAllText(cli, "");
+        using var held = new FileStream(cli, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var (code, output, error) = RunAgents(dir, stub.Path);
+
+        Assert.Equal(0, code);
+        Assert.Equal("", error);
+        var line = Assert.Single(output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+        Assert.StartsWith($"codex: unknown {cli}: ", line);
+    }
+
+    [Fact]
     public void AgentTargets_EveryName_HasATarget()
     {
         foreach (var name in AgentTargets.Names)
@@ -1405,6 +1424,19 @@ public class InstallerTests
         Assert.Equal(2, result.ExitCode);
         Assert.Empty(result.Stdout);
         Assert.Contains("install|uninstall --agent claude|codex|cursor|antigravity|opencode|grok|muse | agents --list", result.Stderr);
+    }
+
+    [Fact]
+    public async Task Process_AgentsBadArguments_UsesInstallerUsage()
+    {
+        using var dir = new TempDir();
+        await using var server = ServerProcess.Start(Path.Combine(dir.Path, "c.db"), ["agents"]);
+
+        var result = await server.WaitForExitAsync();
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Empty(result.Stdout);
+        Assert.StartsWith("Usage: contextguru install|uninstall --agent", result.Stderr);
     }
 
     [Fact]
