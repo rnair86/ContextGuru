@@ -38,6 +38,8 @@ internal static class BoundedProcess
         int maxOutputChars,
         IReadOnlyList<string> args,
         IReadOnlyDictionary<string, string>? environment = null,
+        IReadOnlyList<string>? removeEnvironment = null,
+        Encoding? standardOutputEncoding = null,
         Action<string>? onStartError = null,
         Action? onTimeout = null,
         Action<int>? onOutputLimitExceeded = null)
@@ -51,9 +53,21 @@ internal static class BoundedProcess
             CreateNoWindow = true,
             WorkingDirectory = workingDirectory,
         };
+        if (standardOutputEncoding is not null)
+        {
+            info.StandardOutputEncoding = standardOutputEncoding;
+            info.StandardErrorEncoding = standardOutputEncoding;
+        }
         foreach (var arg in args)
         {
             info.ArgumentList.Add(arg);
+        }
+        if (removeEnvironment is not null)
+        {
+            foreach (var name in removeEnvironment)
+            {
+                info.Environment.Remove(name);
+            }
         }
         if (environment is not null)
         {

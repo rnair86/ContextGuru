@@ -930,4 +930,42 @@ public sealed partial class StdioToolTests : IAsyncLifetime
         Assert.True(result.IsError);
         Assert.Contains("reserved", Text(result), StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public async Task SaveAndGet_OnNonAsciiGitBranch_PreservesBranch()
+    {
+        var gitRepo = InitGitRepo("git-non-ascii");
+        const string branch = "feature/\u00E9\u65E5";
+        RunGit(gitRepo, "checkout", "-b", branch);
+        var commit = RunGit(gitRepo, "rev-parse", "--verify", "HEAD");
+
+        var save = Json(await Call("save_context", new() { ["summary"] = "unicode branch", ["body"] = Valid, ["name"] = "rev", ["projectPath"] = gitRepo }));
+        Assert.Equal(JsonValueKind.Null, save.GetProperty("warning").ValueKind);
+
+        var body = Json(await Call("get_context", new() { ["name"] = "rev", ["projectPath"] = gitRepo })).GetProperty("body").GetString()!;
+        Assert.Contains($"- Commit: {commit}", body, StringComparison.Ordinal);
+        Assert.Contains($"- Branch: {branch}", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SaveAndGet_WhenGitDirPointsToOtherRepo_RecordsResolvedProjectCommit()
+    {
+        var repoA = InitGitRepo("git-repo-a");
+        var repoB = InitGitRepo("git-repo-b");
+        var commitA = RunGit(repoA, "rev-parse", "--verify", "HEAD");
+        File.WriteAllText(Path.Combine(repoB, "extra.txt"), "different");
+        RunGit(repoB, "add", "extra.txt");
+        RunGit(repoB, "-c", "commit.gpgsign=false", "commit", "-m", "second");
+        var commitB = RunGit(repoB, "rev-parse", "--verify", "HEAD");
+        Assert.NotEqual(commitA, commitB);
+
+        await Start(env: new Dictionary<string, string> { ["GIT_DIR"] = Path.Combine(repoB, ".git") });
+
+        var save = Json(await Call("save_context", new() { ["summary"] = "isolated env", ["body"] = Valid, ["name"] = "rev", ["projectPath"] = repoA }));
+        Assert.Equal(JsonValueKind.Null, save.GetProperty("warning").ValueKind);
+
+        var body = Json(await Call("get_context", new() { ["name"] = "rev", ["projectPath"] = repoA })).GetProperty("body").GetString()!;
+        Assert.Contains($"- Commit: {commitA}", body, StringComparison.Ordinal);
+        Assert.DoesNotContain(commitB, body, StringComparison.Ordinal);
+    }
 }

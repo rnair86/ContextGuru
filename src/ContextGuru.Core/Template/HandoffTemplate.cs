@@ -38,7 +38,7 @@ public static partial class HandoffTemplate
         else if (b.Length > MaxBodyLength) errors.Add(new("body", $"Body is {b.Length} characters; the maximum is {MaxBodyLength}."));
 
         var headings = ParseHeadings(body);
-        if (headings.Any(h => h.Text.Equals(GitRevisionHeading, StringComparison.OrdinalIgnoreCase)))
+        if (ContainsReservedHeading(body))
         {
             errors.Add(new("body", $"Heading \"## {GitRevisionHeading}\" is reserved for server-derived metadata."));
         }
@@ -98,7 +98,68 @@ public static partial class HandoffTemplate
             ? $"## {GitRevisionHeading}\n- Commit: {commit}"
             : $"## {GitRevisionHeading}\n- Commit: {commit}\n- Branch: {branch}";
 
-    static string[] SplitLines(string text) => text.Split(["\r\n", "\n"], StringSplitOptions.None);
+    static string[] SplitLines(string text) => text.Split(["\r\n", "\n", "\r"], StringSplitOptions.None);
+
+    /// <summary>Returns the opening fence marker when the body ends inside an unclosed code fence, or null otherwise.</summary>
+    public static string? OpenFence(string body)
+    {
+        string? fence = null;
+        foreach (var line in SplitLines(body))
+        {
+            var marker = FenceMarker(line);
+            if (fence is null)
+            {
+                if (marker is not null) fence = marker;
+            }
+            else if (marker == fence) fence = null;
+        }
+        return fence;
+    }
+
+    static string? FenceMarker(string line) =>
+        line.StartsWith("```", StringComparison.Ordinal) ? "```" : line.StartsWith("~~~", StringComparison.Ordinal) ? "~~~" : null;
+
+    static bool ContainsReservedHeading(string body)
+    {
+        string? fence = null;
+        foreach (var line in SplitLines(body))
+        {
+            var marker = FenceMarker(line);
+            if (fence is null)
+            {
+                if (marker is not null) fence = marker;
+                else if (IsReservedHeadingLine(line)) return true;
+            }
+            else if (marker == fence) fence = null;
+        }
+        return false;
+    }
+
+    static bool IsReservedHeadingLine(string line)
+    {
+        var leadingSpaces = 0;
+        while (leadingSpaces < line.Length && leadingSpaces < 3 && line[leadingSpaces] == ' ')
+        {
+            leadingSpaces++;
+        }
+        var trimmedStart = line[leadingSpaces..];
+        if (!trimmedStart.StartsWith("##", StringComparison.Ordinal) || trimmedStart.Length <= 2 || trimmedStart[2] is not (' ' or '\t'))
+        {
+            return false;
+        }
+        var text = trimmedStart[3..].Trim(' ', '\t');
+        // Strip optional CommonMark ATX closing hash sequence (one or more '#' preceded by space/tab).
+        var closingStart = text.Length;
+        while (closingStart > 0 && text[closingStart - 1] == '#')
+        {
+            closingStart--;
+        }
+        if (closingStart < text.Length && closingStart > 0 && text[closingStart - 1] is ' ' or '\t')
+        {
+            text = text[..closingStart].TrimEnd(' ', '\t');
+        }
+        return text.Equals(GitRevisionHeading, StringComparison.OrdinalIgnoreCase);
+    }
 
     sealed record Heading(string Text, int Line);
 
@@ -111,7 +172,7 @@ public static partial class HandoffTemplate
         for (var i = 0; i < lines.Length; i++)
         {
             var line = lines[i];
-            var marker = line.StartsWith("```", StringComparison.Ordinal) ? "```" : line.StartsWith("~~~", StringComparison.Ordinal) ? "~~~" : null;
+            var marker = FenceMarker(line);
             if (fence is null)
             {
                 if (marker is not null) fence = marker;

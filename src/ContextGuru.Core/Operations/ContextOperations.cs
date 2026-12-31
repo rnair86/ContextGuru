@@ -45,7 +45,10 @@ public sealed class ContextOperations(
             if (gitRevisionReader?.Read(project.Path) is { } revision)
             {
                 var section = HandoffTemplate.FormatGitRevision(revision.Commit, revision.Branch);
-                var candidate = $"{body.TrimEnd()}\n\n{section}\n";
+                var baseBody = HandoffTemplate.OpenFence(body) is { } fence
+                    ? $"{body.TrimEnd()}\n{fence}"
+                    : body.TrimEnd();
+                var candidate = $"{baseBody}\n\n{section}\n";
                 if (candidate.Trim().Length > HandoffTemplate.MaxBodyLength)
                 {
                     warning = $"Git revision metadata was omitted because the body would exceed {HandoffTemplate.MaxBodyLength} characters.";

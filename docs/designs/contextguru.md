@@ -189,7 +189,7 @@ Property names are snake_case, set with `[JsonPropertyName]`. Null fields are se
 
 | Tool | Result |
 |------|--------|
-| `save_context` | `{ name, overwritten, previous_updated_at, previous_summary, project }` |
+| `save_context` | `{ name, overwritten, previous_updated_at, previous_summary, project, warning }` |
 | `get_context`, found | `{ found: true, name, summary, body, updated_at, source_agent, project, agent_instructions }` |
 | `get_context`, not found | `{ found: false, searched_path, project }`, also used when a named context is missing |
 | `list_contexts` | `{ project, contexts: [ { name, summary, updated_at, source_agent } ] }`, newest first |
@@ -212,6 +212,7 @@ Error messages, one per line when several apply:
 | Heading missing | `Missing required heading: "## {name}". Required headings, in order: Goal, Done, Decisions, Open tasks, Next steps.` |
 | Heading duplicated | `Heading "## {name}" appears more than once.` |
 | Heading out of order | `Heading "## {name}" is out of order. Required order: Goal, Done, Decisions, Open tasks, Next steps.` |
+| Reserved heading | `Heading "## Git revision (v1)" is reserved for server-derived metadata.` |
 | Summary | `Summary is empty.`, `Summary must be one line.`, `Summary is {n} characters; the maximum is 200.` |
 | Body | `Body is empty.`, `Body is {n} characters; the maximum is 20000.` |
 | Bad name | `Name "{name}" is not valid. Use lower-case letters, digits, "-" and "_", starting with a letter or digit, up to 64 characters.` |
@@ -228,7 +229,8 @@ Error messages, one per line when several apply:
 
 *   A heading is a line that starts with `##` followed by a space, and is not `###`. Its text is trimmed and compared without regard to case.
 *   Lines inside a fenced code block (opened and closed with matching ``` or ~~~) are ignored.
-*   A missing, duplicate or out-of-order required heading is an error that names it. Other level-two headings are allowed anywhere and are ignored.
+*   A missing, duplicate or out-of-order required heading is an error that names it. Other level-two headings are allowed anywhere and are ignored, except the reserved `## Git revision (v1)` heading.
+*   On save, if the resolved project is a Git repository with a commit, the server appends a versioned `## Git revision (v1)` section containing the full commit ID and (when not on detached `HEAD`) the branch name. Git calls are read-only, isolated from inherited repository-selecting environment variables, capped in output, and bounded by a 2-second timeout. If Git is unavailable or fails, the save succeeds without metadata. If appending the section (closing any unclosed code fence first) would exceed the 20,000-character body limit, the section is omitted and `save_context` returns a `warning`.
 *   A section runs from the line after its heading to the next level-two heading, or to the end of the body. `###` headings belong to the section.
 *   The Next steps section counts as empty if, after trimming, it has no text, or its text is `none` or `n/a` (case-insensitive) with an optional leading `-` or `*` and an optional trailing period. This decides whether `get` asks to continue.
 *   Both `\n` and `\r\n` line endings are accepted.

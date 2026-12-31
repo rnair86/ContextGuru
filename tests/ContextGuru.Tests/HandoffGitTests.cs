@@ -123,19 +123,75 @@ public sealed class HandoffGitTests : IDisposable
     }
 
     [Fact]
-    public void Read_DisablesFsmonitorHook()
+    public void BuildArguments_DisablesFsmonitorOnStatusControl()
     {
         var repo = InitRepo();
-        var marker = Path.Combine(repo, "fsmonitor-ran.txt");
-        var hook = Path.Combine(repo, "fsmonitor-hook.cmd");
-        File.WriteAllText(hook, $"@echo ran > \"{marker}\"\r\n");
+        var controlMarker = Path.Combine(repo, "fsmonitor-control.txt").Replace('\\', '/');
+        var hook = Path.Combine(repo, "fsmonitor-hook.sh").Replace('\\', '/');
+        File.WriteAllText(hook, $"#!/bin/sh\necho ran > \"{controlMarker}\"\n");
         RunGit(repo, "config", "core.fsmonitor", hook);
+
+        // Control: plain git status invokes the fsmonitor hook.
+        RunGit(repo, "status");
+        Assert.True(File.Exists(controlMarker));
+
+        File.Delete(controlMarker);
+        // Guarded: BuildArguments disables core.fsmonitor so the hook does not run.
+        RunGit(repo, HandoffGit.BuildArguments("status"));
+        Assert.False(File.Exists(controlMarker));
+    }
+
+    [Fact]
+    public void Read_OnNestedEmptyGitDir_ReturnsNull()
+    {
+        var parent = InitRepo("parent-repo");
+        var nested = Path.Combine(parent, "nested");
+        Directory.CreateDirectory(Path.Combine(nested, ".git"));
+        var reader = new HandoffGit();
+
+        var revision = reader.Read(nested);
+
+        Assert.Null(revision);
+    }
+
+    [Fact]
+    public void Read_WhenTagSharesBranchName_ReturnsPlainBranchName()
+    {
+        var repo = InitRepo("tag-collision");
+        var expectedCommit = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        RunGit(repo, "tag", "main");
         var reader = new HandoffGit();
 
         var revision = reader.Read(repo);
 
         Assert.NotNull(revision);
-        Assert.False(File.Exists(marker));
+        Assert.Equal(expectedCommit, revision.Commit);
+        Assert.Equal("main", revision.Branch);
+    }
+
+    [Fact]
+    public void Read_WhenGitExecutableInvalid_ReturnsNull()
+    {
+        var repo = InitRepo("bad-git");
+        var fakeBin = _dir.Sub("fake-bin");
+        Directory.CreateDirectory(fakeBin);
+        File.WriteAllText(Path.Combine(fakeBin, OperatingSystem.IsWindows() ? "git.exe" : "git"), "not an executable");
+        var reader = new HandoffGit(searchPath: fakeBin);
+
+        var revision = reader.Read(repo);
+
+        Assert.Null(revision);
+    }
+
+    [Fact]
+    public void Read_WhenGitTimesOut_ReturnsNull()
+    {
+        var repo = InitRepo("timeout-git");
+        var reader = new HandoffGit(timeout: TimeSpan.FromTicks(1));
+
+        var revision = reader.Read(repo);
+
+        Assert.Null(revision);
     }
 
     [Fact]

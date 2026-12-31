@@ -299,6 +299,23 @@ public partial class ContextOperationsTests
     }
 
     [Fact]
+    public async Task Save_WhenBodyEndsWithUnclosedFence_ClosesFenceBeforeGitRevisionSection()
+    {
+        var store = new FakeContextStore();
+        var commit = new string('e', 40);
+        var git = new FakeGitRevisionReader(new GitRevision(commit, "main"));
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver(), git);
+        var body = ValidBody + "```text\nunclosed";
+
+        var outcome = await ops.SaveAsync("Summary", body, name: "auth", projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        var saved = store.SavedRecords["auth"].Body;
+        Assert.Null(HandoffTemplate.OpenFence(saved));
+        Assert.Contains($"```\n\n{HandoffTemplate.FormatGitRevision(commit, "main")}", saved, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Save_WhenCallerSuppliesReservedGitRevisionSection_ReturnsValidationError()
     {
         var store = new FakeContextStore();

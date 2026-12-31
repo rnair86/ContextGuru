@@ -168,10 +168,23 @@ public class HandoffTemplateTests
     [Theory]
     [InlineData("## Git revision (v1)\n- Commit: abc\n")]
     [InlineData("##  git revision (v1)  \n- Commit: abc\n")]
+    [InlineData("## Git revision (v1) ##\n- Commit: abc\n")]
+    [InlineData(" ## Git revision (v1)\n- Commit: abc\n")]
+    [InlineData("##\tGit revision (v1)\n- Commit: abc\n")]
+    [InlineData("\r## Git revision (v1)\r- Commit: abc\r")]
     public void Validate_ReservedGitRevisionHeading_ReportsError(string section) =>
         Assert.Contains(
             Messages("s", Valid + section),
             m => m == "Heading \"## Git revision (v1)\" is reserved for server-derived metadata.");
+
+    [Fact]
+    public void OpenFence_DetectsUnclosedAndClosedFences()
+    {
+        Assert.Null(HandoffTemplate.OpenFence(Valid));
+        Assert.Null(HandoffTemplate.OpenFence(Valid + "```\ncode\n```\n"));
+        Assert.Equal("```", HandoffTemplate.OpenFence(Valid + "```\ncode\n"));
+        Assert.Equal("~~~", HandoffTemplate.OpenFence(Valid + "~~~\ncode\n"));
+    }
 
     [Fact]
     public void Validate_ReservedGitRevisionHeadingInsideFence_IsAllowed() =>
