@@ -1,0 +1,18 @@
+Test run for D:\Projects\ContextGuru\.worktrees\72-link-issue-pr\tests\ContextGuru.Tests\bin\Release\net10.0\ContextGuru.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.2 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.01] xUnit.net VSTest Adapter v3.1.4+50e68bbb8b (64-bit .NET 10.0.16)
+[xUnit.net 00:00:00.44]   Discovering: ContextGuru.Tests
+[xUnit.net 00:00:00.92]   Discovered:  ContextGuru.Tests
+[xUnit.net 00:00:01.02]   Starting:    ContextGuru.Tests
+  Passed ContextGuru.Tests.StdioToolTests.SaveAndGet_WithIssueAndPullRequestLinks_PreservesOrderAndTypes [2 s]
+  Passed ContextGuru.Tests.StdioToolTests.SaveAndGet_WithOmittedLinks_PreservesLegacyBehavior [1 s]
+[xUnit.net 00:00:08.64]   Finished:    ContextGuru.Tests
+  Passed ContextGuru.Tests.StdioToolTests.Save_WithMalformedLink_ReturnsValidationErrorBeforeWriting [2 s]
+
+Test Run Successful.
+Total tests: 3
+     Passed: 3
+ Total time: 10.4939 Seconds
