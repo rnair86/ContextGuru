@@ -1,0 +1,10 @@
+Command: dotnet src/ContextGuru/bin/Release/net10.0/ContextGuru.dll agents --list
+ExitCode: 0
+Output:
+claude: cli <USER>\.local\bin\claude.exe
+codex: cli <USER>\AppData\Local\Programs\OpenAI\Codex\bin\codex.exe
+cursor: config <USER>\.cursor\mcp.json
+antigravity: cli <USER>\AppData\Local\agy\bin\agy.exe
+opencode: cli <USER>\.bun\bin\opencode.exe
+grok: cli <USER>\AppData\Local\cursor-agent\grok.cmd
+muse: cli <USER>\AppData\Local\Programs\muse\muse.cmd

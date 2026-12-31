@@ -1,0 +1,47 @@
+Test run for D:\Projects\ContextGuru\.worktrees\66-detect-installed-agents\tests\ContextGuru.Tests\bin\Release\net10.0\ContextGuru.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.2 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+D:\Projects\ContextGuru\.worktrees\66-detect-installed-agents\tests\ContextGuru.Tests\bin\Release\net10.0\ContextGuru.Tests.dll
+[xUnit.net 00:00:00.01] xUnit.net VSTest Adapter v3.1.4+50e68bbb8b (64-bit .NET 10.0.16)
+[xUnit.net 00:00:00.20]   Discovering: ContextGuru.Tests
+[xUnit.net 00:00:00.46]   Discovered:  ContextGuru.Tests
+[xUnit.net 00:00:00.54]   Starting:    ContextGuru.Tests
+  Passed ContextGuru.Tests.InstallerTests.Run_MissingUnknownOrExtraArguments_Exit2_WithUsageOnError(args: ["agents", "--list", "extra"]) [21 ms]
+  Passed ContextGuru.Tests.InstallerTests.Run_MissingUnknownOrExtraArguments_Exit2_WithUsageOnError(args: ["install"]) [3 ms]
+  Passed ContextGuru.Tests.InstallerTests.Run_MissingUnknownOrExtraArguments_Exit2_WithUsageOnError(args: ["agents", "list"]) [1 ms]
+  Passed ContextGuru.Tests.InstallerTests.Run_MissingUnknownOrExtraArguments_Exit2_WithUsageOnError(args: ["Agents", "--list"]) [1 ms]
+  Passed ContextGuru.Tests.InstallerTests.Run_MissingUnknownOrExtraArguments_Exit2_WithUsageOnError(args: ["install", "--agent", "vim"]) [2 ms]
+  Passed ContextGuru.Tests.InstallerTests.Run_MissingUnknownOrExtraArguments_Exit2_WithUsageOnError(args: ["uninstall"]) [1 ms]
+  Passed ContextGuru.Tests.InstallerTests.Run_MissingUnknownOrExtraArguments_Exit2_WithUsageOnError(args: ["install", "--agent", "claude", "extra"]) [1 ms]
+  Passed ContextGuru.Tests.InstallerTests.Run_MissingUnknownOrExtraArguments_Exit2_WithUsageOnError(args: ["agents", "--list", "--agent", "claude"]) [1 ms]
+  Passed ContextGuru.Tests.InstallerTests.Run_MissingUnknownOrExtraArguments_Exit2_WithUsageOnError(args: ["uninstall", "--agent", "cursor", "extra"]) [2 ms]
+  Passed ContextGuru.Tests.InstallerTests.Run_MissingUnknownOrExtraArguments_Exit2_WithUsageOnError(args: ["install", "--agent=claude"]) [2 ms]
+  Passed ContextGuru.Tests.InstallerTests.Run_MissingUnknownOrExtraArguments_Exit2_WithUsageOnError(args: ["install", "claude"]) [2 ms]
+  Passed ContextGuru.Tests.InstallerTests.Run_MissingUnknownOrExtraArguments_Exit2_WithUsageOnError(args: ["agents"]) [1 ms]
+  Passed ContextGuru.Tests.InstallerTests.Run_MissingUnknownOrExtraArguments_Exit2_WithUsageOnError(args: ["install", "--agent", "claude", "--agent", "cursor"]) [1 ms]
+  Passed ContextGuru.Tests.InstallerTests.Run_MissingUnknownOrExtraArguments_Exit2_WithUsageOnError(args: ["install", "--agent"]) [1 ms]
+  Passed ContextGuru.Tests.InstallerTests.Run_MissingUnknownOrExtraArguments_Exit2_WithUsageOnError(args: ["bogus", "--agent", "claude"]) [2 ms]
+  Passed ContextGuru.Tests.InstallerTests.Run_MissingUnknownOrExtraArguments_Exit2_WithUsageOnError(args: ["uninstall", "--agent", "vim"]) [1 ms]
+  Passed ContextGuru.Tests.InstallerTests.Run_MissingUnknownOrExtraArguments_Exit2_WithUsageOnError(args: ["install", "--agent", "Claude"]) [2 ms]
+  Passed ContextGuru.Tests.InstallerTests.Agents_List_UnreadableCli_WithReadableConfig_ReportsUnknownCliEvidence [24 ms]
+  Passed ContextGuru.Tests.InstallerTests.Process_OtherArguments_Exit2_UsageNamesInstallAndUninstall(args: ["bogus"]) [194 ms]
+  Passed ContextGuru.Tests.InstallerTests.Process_OtherArguments_Exit2_UsageNamesInstallAndUninstall(args: ["agents", "--list", "extra"]) [223 ms]
+  Passed ContextGuru.Tests.InstallerTests.Process_OtherArguments_Exit2_UsageNamesInstallAndUninstall(args: ["agents"]) [188 ms]
+  Passed ContextGuru.Tests.InstallerTests.Process_OtherArguments_Exit2_UsageNamesInstallAndUninstall(args: ["--agent", "claude"]) [173 ms]
+  Passed ContextGuru.Tests.InstallerTests.Agents_List_RepresentativeFixture_ReportsEachSupportedAgentOnceWithEvidence [43 ms]
+  Passed ContextGuru.Tests.InstallerTests.Agents_List_CliBackedAgentWithoutCliOnPath_ReportsConfigEvidence [8 ms]
+  Passed ContextGuru.Tests.InstallerTests.Agents_List_UnreadableConfig_ReportsUnknown [7 ms]
+  Passed ContextGuru.Tests.InstallerTests.Agents_List_UnreadableCli_ReportsUnknown [16 ms]
+  Passed ContextGuru.Tests.InstallerTests.Agents_List_EmptyHomeAndPath_ReturnsNoMatches_Repeatable [11 ms]
+[xUnit.net 00:00:01.79]   Finished:    ContextGuru.Tests
+  Passed ContextGuru.Tests.InstallerTests.Agents_List_ConfigPathIsDirectory_ReportsUnknown [5 ms]
+  Passed ContextGuru.Tests.InstallerTests.Process_AgentsBadArguments_UsesInstallerUsage [184 ms]
+  Passed ContextGuru.Tests.InstallerTests.Agents_List_ClaudeAndAntigravityCliOnPath_ReportsCliEvidence(agent: "antigravity", command: "agy") [11 ms]
+  Passed ContextGuru.Tests.InstallerTests.Agents_List_ClaudeAndAntigravityCliOnPath_ReportsCliEvidence(agent: "claude", command: "claude") [7 ms]
+
+Test Run Successful.
+Total tests: 31
+     Passed: 31
+ Total time: 2.8681 Seconds
