@@ -1,0 +1,54 @@
+exit_code=0
+sentinel_exists=False
+home_unchanged=True
+--- stdout ---
+claude: config <USERPROFILE>\.claude.json
+  config: <USERPROFILE>\.claude.json
+  command: <USERPROFILE>\.claude\commands\cg-save-context.md
+  command: <USERPROFILE>\.claude\commands\cg-get-context.md
+  command: <USERPROFILE>\.claude\commands\cg-list-contexts.md
+  command: <USERPROFILE>\.claude\commands\cg-remove-context.md
+  backup: existing config and unmarked command files are copied to .bak, then .bak.1, .bak.2
+codex: cli <USERPROFILE>\AppData\Local\Temp\cg-proof-67-089b3a35\stub1\codex.cmd
+  config: <USERPROFILE>\.codex\config.toml
+  command: <USERPROFILE>\.agents\skills\cg-save-context\SKILL.md
+  command: <USERPROFILE>\.agents\skills\cg-get-context\SKILL.md
+  command: <USERPROFILE>\.agents\skills\cg-list-contexts\SKILL.md
+  command: <USERPROFILE>\.agents\skills\cg-remove-context\SKILL.md
+  backup: existing config and unmarked command files are copied to .bak, then .bak.1, .bak.2
+  warning: codex mcp add rewrites every [mcp_servers.*] table in config.toml and can drop comments or unknown keys.
+cursor: config <USERPROFILE>\.cursor\mcp.json
+  config: <USERPROFILE>\.cursor\mcp.json
+  command: <USERPROFILE>\.cursor\commands\cg-save-context.md
+  command: <USERPROFILE>\.cursor\commands\cg-get-context.md
+  command: <USERPROFILE>\.cursor\commands\cg-list-contexts.md
+  command: <USERPROFILE>\.cursor\commands\cg-remove-context.md
+  backup: existing config and unmarked command files are copied to .bak, then .bak.1, .bak.2
+antigravity: config <USERPROFILE>\.gemini\config\mcp_config.json
+  config: <USERPROFILE>\.gemini\config\mcp_config.json
+  command: <USERPROFILE>\.gemini\config\skills\cg-save-context\SKILL.md
+  command: <USERPROFILE>\.gemini\config\skills\cg-get-context\SKILL.md
+  command: <USERPROFILE>\.gemini\config\skills\cg-list-contexts\SKILL.md
+  command: <USERPROFILE>\.gemini\config\skills\cg-remove-context\SKILL.md
+  backup: existing config and unmarked command files are copied to .bak, then .bak.1, .bak.2
+opencode: cli <USERPROFILE>\AppData\Local\Temp\cg-proof-67-089b3a35\stub1\opencode.cmd
+  config: <USERPROFILE>\.config\opencode\opencode.json
+  command: <USERPROFILE>\.config\opencode\commands\cg-save-context.md
+  command: <USERPROFILE>\.config\opencode\commands\cg-get-context.md
+  command: <USERPROFILE>\.config\opencode\commands\cg-list-contexts.md
+  command: <USERPROFILE>\.config\opencode\commands\cg-remove-context.md
+  backup: existing config and unmarked command files are copied to .bak, then .bak.1, .bak.2
+grok: cli <USERPROFILE>\AppData\Local\Temp\cg-proof-67-089b3a35\stub1\grok.cmd
+  config: <USERPROFILE>\.grok\config.toml
+  command: <USERPROFILE>\.grok\skills\cg-save-context\SKILL.md
+  command: <USERPROFILE>\.grok\skills\cg-get-context\SKILL.md
+  command: <USERPROFILE>\.grok\skills\cg-list-contexts\SKILL.md
+  command: <USERPROFILE>\.grok\skills\cg-remove-context\SKILL.md
+  backup: existing config and unmarked command files are copied to .bak, then .bak.1, .bak.2
+muse: cli <USERPROFILE>\AppData\Local\Temp\cg-proof-67-089b3a35\stub1\muse.cmd
+  config: <USERPROFILE>\.config\muse\settings.json
+  command: <USERPROFILE>\.config\muse\skills\cg-save-context\SKILL.md
+  command: <USERPROFILE>\.config\muse\skills\cg-get-context\SKILL.md
+  command: <USERPROFILE>\.config\muse\skills\cg-list-contexts\SKILL.md
+  command: <USERPROFILE>\.config\muse\skills\cg-remove-context\SKILL.md
+  backup: existing config and unmarked command files are copied to .bak, then .bak.1, .bak.2

@@ -1,0 +1,30 @@
+Build started 12/30/2026 11:50:03 PM.
+Test run for D:\Projects\ContextGuru\.worktrees\67-preview-agent-registration\tests\ContextGuru.Tests\bin\Release\net10.0\ContextGuru.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.2 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.4+50e68bbb8b (64-bit .NET 10.0.16)
+[xUnit.net 00:00:00.16]   Discovering: ContextGuru.Tests
+[xUnit.net 00:00:00.35]   Discovered:  ContextGuru.Tests
+[xUnit.net 00:00:00.40]   Starting:    ContextGuru.Tests
+[xUnit.net 00:00:00.59]   Finished:    ContextGuru.Tests
+  Passed ContextGuru.Tests.InstallerTests.Install_AllDryRun_NoMatches_LeavesHomeDirectoryUnchangedAndRepeatable [30 ms]
+  Passed ContextGuru.Tests.InstallerTests.Install_AllDryRun_ConflictingOrInvalidArgs_ReturnsUsageAndExit2(args: ["install", "--agent", "claude", "--all", "--dry-run"]) [4 ms]
+  Passed ContextGuru.Tests.InstallerTests.Install_AllDryRun_ConflictingOrInvalidArgs_ReturnsUsageAndExit2(args: ["install", "--all"]) [3 ms]
+  Passed ContextGuru.Tests.InstallerTests.Install_AllDryRun_ConflictingOrInvalidArgs_ReturnsUsageAndExit2(args: ["install", "--all", "--dry-run", "--agent", "claude"]) [2 ms]
+  Passed ContextGuru.Tests.InstallerTests.Install_AllDryRun_ConflictingOrInvalidArgs_ReturnsUsageAndExit2(args: ["install", "--all", "--dry-run", "extra"]) [2 ms]
+  Passed ContextGuru.Tests.InstallerTests.Install_AllDryRun_ConflictingOrInvalidArgs_ReturnsUsageAndExit2(args: ["install", "--dry-run"]) [3 ms]
+  Passed ContextGuru.Tests.InstallerTests.Install_AllDryRun_UnknownEvidence_IsReportedAsSkippedWithoutWritePaths [8 ms]
+  Passed ContextGuru.Tests.InstallerTests.Install_AllDryRun_RepresentativeFixture_NamesEveryAffectedPathBackupPolicyAndCodexWarning [72 ms]
+
+Test Run Successful.
+Total tests: 8
+     Passed: 8
+ Total time: 1.6529 Seconds
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:02.86
