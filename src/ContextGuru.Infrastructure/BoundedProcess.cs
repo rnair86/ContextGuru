@@ -42,7 +42,8 @@ internal static class BoundedProcess
         Encoding? standardOutputEncoding = null,
         Action<string>? onStartError = null,
         Action? onTimeout = null,
-        Action<int>? onOutputLimitExceeded = null)
+        Action<int>? onOutputLimitExceeded = null,
+        Action<int>? onStdoutLimitExceeded = null)
     {
         var info = new ProcessStartInfo(executablePath)
         {
@@ -94,7 +95,7 @@ internal static class BoundedProcess
             using var cts = new CancellationTokenSource(timeout);
             try
             {
-                var stdout = ReadBoundedAsync(commandName, process.StandardOutput, maxOutputChars, onOutputLimitExceeded, cts.Token);
+                var stdout = ReadBoundedAsync(commandName, process.StandardOutput, maxOutputChars, onStdoutLimitExceeded ?? onOutputLimitExceeded, cts.Token);
                 var stderr = ReadBoundedAsync(commandName, process.StandardError, maxOutputChars, onOutputLimitExceeded, cts.Token);
                 var waitTask = process.WaitForExitAsync(cts.Token);
                 var pending = new List<Task> { waitTask, stdout, stderr };

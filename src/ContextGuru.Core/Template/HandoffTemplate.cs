@@ -97,40 +97,49 @@ public static partial class HandoffTemplate
     public static string BadNameMessage(string name) =>
         $"Name \"{name}\" is not valid. Use lower-case letters, digits, \"-\" and \"_\", starting with a letter or digit, up to 64 characters.";
 
+    /// <summary>Formats the server-derived Git revision section. When <paramref name="maxLength"/> is set, it bounds the returned section length alone, excluding any surrounding separator newlines.</summary>
     public static string FormatGitRevision(string commit, string? branch, GitChangedPaths? changedPaths = null, int? maxLength = null)
     {
-        var header = new StringBuilder();
-        header.Append("## ").Append(GitRevisionHeading).Append("\n- Commit: ").Append(commit);
+        var builder = new StringBuilder();
+        builder.Append("## ").Append(GitRevisionHeading).Append("\n- Commit: ").Append(commit);
         if (branch is not null)
         {
-            header.Append("\n- Branch: ").Append(branch);
+            builder.Append("\n- Branch: ").Append(branch);
         }
 
         if (changedPaths is null)
         {
-            header.Append("\n- Changed paths: unknown");
-            return header.ToString();
+            builder.Append("\n- Changed paths: unknown");
+            return builder.ToString();
         }
 
         if (changedPaths.Paths.Count == 0 && !changedPaths.Truncated)
         {
-            header.Append("\n- Changed paths: none");
-            return header.ToString();
+            builder.Append("\n- Changed paths: none");
+            return builder.ToString();
         }
 
-        header.Append("\n- Changed paths:");
+        builder.Append("\n- Changed paths:");
         var limit = Math.Min(changedPaths.Paths.Count, MaxChangedPaths);
         var truncated = changedPaths.Truncated || changedPaths.Paths.Count > MaxChangedPaths;
-        var builder = new StringBuilder(header.ToString());
+        if (!truncated && maxLength is not null)
+        {
+            var fullLength = builder.Length;
+            for (var i = 0; i < limit; i++)
+            {
+                fullLength += 5 + changedPaths.Paths[i].Length; // "\n  - " + path
+            }
+            if (fullLength > maxLength.Value)
+            {
+                truncated = true;
+            }
+        }
 
         for (var i = 0; i < limit; i++)
         {
             var entry = $"\n  - {changedPaths.Paths[i]}";
-            var isLastOverall = i == limit - 1 && !truncated;
-            var requiredWithEntry = builder.Length + entry.Length + (isLastOverall ? 0 : TruncatedPathsLine.Length);
-            if (maxLength is not null && requiredWithEntry > maxLength.Value)
+            if (truncated && maxLength is not null && builder.Length + entry.Length + TruncatedPathsLine.Length > maxLength.Value)
             {
-                truncated = true;
                 break;
             }
             builder.Append(entry);

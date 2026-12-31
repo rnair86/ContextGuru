@@ -27,6 +27,7 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
 
     readonly string? _searchPath = searchPath;
     readonly TimeSpan _timeout = timeout ?? DefaultTimeout;
+    internal int StatusOutputLimitChars { get; init; } = MaxStatusOutputChars;
 
     public GitRevision? Read(string projectPath)
     {
@@ -78,16 +79,16 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
                 return null;
             }
             var path = entry[3..];
-            if (path.Length == 0)
+            if (path.Length == 0 || HasLineBreak(path))
             {
                 return null;
             }
             paths.Add(path);
 
-            if (entry[0] is 'R' or 'C' || entry[1] is 'R' or 'C')
+            if (entry[0] is 'R' or 'C')
             {
                 i++;
-                if (i >= tokens.Length - 1 || tokens[i].Length == 0)
+                if (i >= tokens.Length - 1 || tokens[i].Length == 0 || HasLineBreak(tokens[i]))
                 {
                     return null;
                 }
@@ -97,6 +98,8 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
 
         return new GitChangedPaths([.. paths.Order(StringComparer.Ordinal)]);
     }
+
+    static bool HasLineBreak(string value) => value.Contains('\n') || value.Contains('\r');
 
     internal static string[] BuildArguments(params string[] commandArgs) =>
         ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.external=", "-c", "gc.auto=0", "-c", "core.pager=cat", .. commandArgs];
@@ -120,7 +123,7 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
 
     GitChangedPaths? ReadChangedPaths(string gitPath, string workingDirectory, IReadOnlyDictionary<string, string> environment)
     {
-        var outputLimitExceeded = false;
+        var stdoutLimitExceeded = false;
         try
         {
             var output = BoundedProcess.Run(
@@ -128,15 +131,15 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
                 gitPath,
                 workingDirectory,
                 _timeout,
-                MaxStatusOutputChars,
+                StatusOutputLimitChars,
                 BuildArguments("status", "--porcelain=v1", "-z", "-uall"),
                 environment,
                 ClearedEnvironment,
                 Encoding.UTF8,
-                onOutputLimitExceeded: _ => outputLimitExceeded = true);
+                onStdoutLimitExceeded: _ => stdoutLimitExceeded = true);
             return output.ExitCode == 0 ? ParseStatus(output.Stdout) : null;
         }
-        catch (IOException) when (outputLimitExceeded)
+        catch (IOException) when (stdoutLimitExceeded)
         {
             return new GitChangedPaths([], Truncated: true);
         }

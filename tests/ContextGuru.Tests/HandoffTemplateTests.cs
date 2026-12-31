@@ -1,3 +1,4 @@
+using ContextGuru.Core.Projects;
 using ContextGuru.Core.Template;
 
 namespace ContextGuru.Tests;
@@ -210,7 +211,7 @@ public class HandoffTemplateTests
     public void FormatGitRevision_WithEmptyChangedPaths_ReportsNone()
     {
         var commit = new string('c', 40);
-        var formatted = HandoffTemplate.FormatGitRevision(commit, "main", new ContextGuru.Core.Projects.GitChangedPaths([]));
+        var formatted = HandoffTemplate.FormatGitRevision(commit, "main", new GitChangedPaths([]));
         Assert.Equal($"## Git revision (v1)\n- Commit: {commit}\n- Branch: main\n- Changed paths: none", formatted);
     }
 
@@ -221,7 +222,7 @@ public class HandoffTemplateTests
         var formatted = HandoffTemplate.FormatGitRevision(
             commit,
             "main",
-            new ContextGuru.Core.Projects.GitChangedPaths(["a.txt", "dir/file with spaces.txt"]));
+            new GitChangedPaths(["a.txt", "dir/file with spaces.txt"]));
         Assert.Equal(
             $"## Git revision (v1)\n- Commit: {commit}\n- Branch: main\n- Changed paths:\n  - a.txt\n  - dir/file with spaces.txt",
             formatted);
@@ -232,7 +233,7 @@ public class HandoffTemplateTests
     {
         var commit = new string('e', 40);
         var paths = Enumerable.Range(0, HandoffTemplate.MaxChangedPaths + 5).Select(i => $"file-{i:D3}.txt").ToList();
-        var formatted = HandoffTemplate.FormatGitRevision(commit, "main", new ContextGuru.Core.Projects.GitChangedPaths(paths));
+        var formatted = HandoffTemplate.FormatGitRevision(commit, "main", new GitChangedPaths(paths));
         Assert.Contains($"  - file-{HandoffTemplate.MaxChangedPaths - 1:D3}.txt", formatted, StringComparison.Ordinal);
         Assert.DoesNotContain($"  - file-{HandoffTemplate.MaxChangedPaths:D3}.txt", formatted, StringComparison.Ordinal);
         Assert.EndsWith("\n  - ... (truncated)", formatted, StringComparison.Ordinal);
@@ -245,7 +246,7 @@ public class HandoffTemplateTests
         var formatted = HandoffTemplate.FormatGitRevision(
             commit,
             "main",
-            new ContextGuru.Core.Projects.GitChangedPaths([], Truncated: true));
+            new GitChangedPaths([], Truncated: true));
         Assert.Equal(
             $"## Git revision (v1)\n- Commit: {commit}\n- Branch: main\n- Changed paths:\n  - ... (truncated)",
             formatted);
@@ -256,18 +257,31 @@ public class HandoffTemplateTests
     {
         var commit = new string('1', 40);
         var paths = new[] { "alpha.txt", "beta.txt", "gamma.txt", "delta.txt" };
-        var full = HandoffTemplate.FormatGitRevision(commit, "main", new ContextGuru.Core.Projects.GitChangedPaths(paths));
+        var full = HandoffTemplate.FormatGitRevision(commit, "main", new GitChangedPaths(paths));
         var budget = full.Length - 10;
 
         var truncated = HandoffTemplate.FormatGitRevision(
             commit,
             "main",
-            new ContextGuru.Core.Projects.GitChangedPaths(paths),
+            new GitChangedPaths(paths),
             maxLength: budget);
 
         Assert.True(truncated.Length <= budget, $"Expected <= {budget}, got {truncated.Length}");
         Assert.Contains("  - alpha.txt", truncated, StringComparison.Ordinal);
         Assert.EndsWith("\n  - ... (truncated)", truncated, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FormatGitRevision_WithExactMaxLength_IncludesAllPathsWithoutTruncation()
+    {
+        var commit = new string('2', 40);
+        var paths = new[] { "alpha.txt", "beta.txt" };
+        var full = HandoffTemplate.FormatGitRevision(commit, "main", new GitChangedPaths(paths));
+
+        var formatted = HandoffTemplate.FormatGitRevision(commit, "main", new GitChangedPaths(paths), maxLength: full.Length);
+
+        Assert.Equal(full, formatted);
+        Assert.DoesNotContain("... (truncated)", formatted, StringComparison.Ordinal);
     }
 
     [Fact]

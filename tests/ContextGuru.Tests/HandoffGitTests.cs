@@ -317,8 +317,26 @@ public sealed class HandoffGitTests : IDisposable
     [InlineData("R  new.txt\0")]
     [InlineData("C  copy.txt\0")]
     [InlineData("?? \0")]
+    [InlineData("?? line1\nline2\0")]
+    [InlineData("?? line1\rline2\0")]
+    [InlineData("R  new.txt\0old\nname.txt\0")]
     public void ParseStatus_MalformedOutput_ReturnsNull(string stdout) =>
         Assert.Null(HandoffGit.ParseStatus(stdout));
+
+    [Fact]
+    public void Read_WhenStatusStdoutExceedsLimit_ReturnsTruncatedWithEmptyPaths()
+    {
+        var repo = InitRepo("status-overflow");
+        File.WriteAllText(Path.Combine(repo, "a-very-long-untracked-filename-for-overflow.txt"), "x");
+        var reader = new HandoffGit { StatusOutputLimitChars = 16 };
+
+        var revision = reader.Read(repo);
+
+        Assert.NotNull(revision);
+        Assert.NotNull(revision.ChangedPaths);
+        Assert.True(revision.ChangedPaths.Truncated);
+        Assert.Empty(revision.ChangedPaths.Paths);
+    }
 
     [Fact]
     public void ParseStatus_DeduplicatesRepeatedAndRenameEndpoints()
