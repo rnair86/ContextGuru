@@ -1,0 +1,21 @@
+Test run for D:\Projects\ContextGuru\.worktrees\70-git-revision-handoff\tests\ContextGuru.Tests\bin\Release\net10.0\ContextGuru.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.2 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+D:\Projects\ContextGuru\.worktrees\70-git-revision-handoff\tests\ContextGuru.Tests\bin\Release\net10.0\ContextGuru.Tests.dll
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.4+50e68bbb8b (64-bit .NET 10.0.16)
+[xUnit.net 00:00:00.21]   Discovering: ContextGuru.Tests
+[xUnit.net 00:00:00.50]   Discovered:  ContextGuru.Tests
+[xUnit.net 00:00:00.56]   Starting:    ContextGuru.Tests
+  Passed ContextGuru.Tests.StdioToolTests.SaveAndGet_WhenGitUnavailable_SucceedsWithoutMetadata [4 s]
+  Passed ContextGuru.Tests.StdioToolTests.SaveAndGet_WhenGitRevisionOverflowsBodyLimit_OmitsMetadataWithWarning [5 s]
+  Passed ContextGuru.Tests.StdioToolTests.SaveAndGet_OnDetachedHead_RecordsOnlyCommit [4 s]
+  Passed ContextGuru.Tests.StdioToolTests.Save_WithCallerReservedGitRevisionHeading_ReturnsError [1 s]
+[xUnit.net 00:00:21.03]   Finished:    ContextGuru.Tests
+  Passed ContextGuru.Tests.StdioToolTests.SaveAndGet_OnGitBranch_PreservesFullCommitAndBranch [3 s]
+
+Test Run Successful.
+Total tests: 5
+     Passed: 5
+ Total time: 22.2202 Seconds

@@ -1,0 +1,21 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  ContextGuru.Core -> D:\Projects\ContextGuru\.worktrees\70-git-revision-handoff\src\ContextGuru.Core\bin\Release\net10.0\ContextGuru.Core.dll
+  ContextGuru.Infrastructure -> D:\Projects\ContextGuru\.worktrees\70-git-revision-handoff\src\ContextGuru.Infrastructure\bin\Release\net10.0\ContextGuru.Infrastructure.dll
+  ContextGuru -> D:\Projects\ContextGuru\.worktrees\70-git-revision-handoff\src\ContextGuru\bin\Release\net10.0\ContextGuru.dll
+  ContextGuru.Tests -> D:\Projects\ContextGuru\.worktrees\70-git-revision-handoff\tests\ContextGuru.Tests\bin\Release\net10.0\ContextGuru.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:14.59
+Test run for D:\Projects\ContextGuru\.worktrees\70-git-revision-handoff\tests\ContextGuru.Tests\bin\Release\net10.0\ContextGuru.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.2 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:   568, Skipped:     0, Total:   568, Duration: 1 m 43 s - ContextGuru.Tests.dll (net10.0)
