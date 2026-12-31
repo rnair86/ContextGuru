@@ -1184,7 +1184,7 @@ public class InstallerTests
         var (code, _, error) = RunInstaller(dir, "install", "--agent", "nope");
 
         Assert.Equal(2, code);
-        Assert.Equal("Usage: contextguru install|uninstall --agent claude|codex|cursor|antigravity|opencode|grok|muse | install --all [--dry-run] | agents --list", error.Trim());
+        Assert.Equal("Usage: contextguru install|uninstall --agent claude|codex|cursor|antigravity|opencode|grok|muse | install --all [--dry-run] | doctor --agent claude|codex|cursor|antigravity|opencode|grok|muse | agents --list", error.Trim());
     }
 
     [Fact]
@@ -1536,6 +1536,129 @@ public class InstallerTests
         Assert.Empty(output);
     }
 
+    static (int Code, string Output, string Error) RunDoctorAgent(TempDir dir, string searchPath, string? probeDbPath, params string[] args)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var code = Doctor.RunAgent(args, dir.Path, output, error, searchPath, probeDbPath);
+        return (code, output.ToString(), error.ToString());
+    }
+
+    [Fact]
+    public void Doctor_Agent_ValidFixture_ReportsFourAvailableToolsAndExit0()
+    {
+        using var dir = new TempDir();
+        using var empty = new TempDir();
+        var probeDb = Path.Combine(dir.Path, "probe.db");
+        new AgentInstaller(dir.Path).Install("claude");
+        var target = Target("claude", dir);
+        var root = JsonNode.Parse(File.ReadAllText(target.ConfigPath))!.AsObject();
+        var exePath = typeof(Doctor).Assembly.Location;
+        root["mcpServers"]!["contextguru"]!["command"] = "dotnet";
+        root["mcpServers"]!["contextguru"]!["args"] = new JsonArray(exePath);
+        Write(target.ConfigPath, root.ToJsonString());
+
+        var (code, output, error) = RunDoctorAgent(dir, empty.Path, probeDb, "doctor", "--agent", "claude");
+
+        Assert.Equal(0, code);
+        Assert.Equal("", error);
+        Assert.Contains("agent: claude", output);
+        Assert.Contains("commands: 4/4 present and marked", output);
+        Assert.Contains("probe: verified (4 tools:", output);
+        Assert.Contains("save_context", output);
+        Assert.Contains("get_context", output);
+        Assert.Contains("list_contexts", output);
+        Assert.Contains("remove_context", output);
+    }
+
+    [Fact]
+    public void Doctor_Agent_MissingCommand_NamesMissingCommandAndReturnsExit1()
+    {
+        using var dir = new TempDir();
+        using var empty = new TempDir();
+        var probeDb = Path.Combine(dir.Path, "probe.db");
+        new AgentInstaller(dir.Path).Install("claude");
+        var target = Target("claude", dir);
+        var root = JsonNode.Parse(File.ReadAllText(target.ConfigPath))!.AsObject();
+        root["mcpServers"]!["contextguru"]!["command"] = Path.Combine(empty.Path, "missing-contextguru");
+        Write(target.ConfigPath, root.ToJsonString());
+        var missingPath = target.GetCommandPath("get-context");
+        File.Delete(missingPath);
+        var beforeConfig = File.ReadAllText(target.ConfigPath);
+
+        var (code, output, error) = RunDoctorAgent(dir, empty.Path, probeDb, "doctor", "--agent", "claude");
+
+        Assert.Equal(1, code);
+        Assert.Equal("", error);
+        Assert.Contains($"missing command: {missingPath}", output);
+        Assert.Equal(beforeConfig, File.ReadAllText(target.ConfigPath));
+    }
+
+    [Fact]
+    public void Doctor_Agent_UnavailableProbe_ReportsUnverifiedWithoutRewritingConfig()
+    {
+        using var dir = new TempDir();
+        using var empty = new TempDir();
+        var probeDb = Path.Combine(dir.Path, "probe.db");
+        new AgentInstaller(dir.Path).Install("claude");
+        var target = Target("claude", dir);
+        var root = JsonNode.Parse(File.ReadAllText(target.ConfigPath))!.AsObject();
+        root["mcpServers"]!["contextguru"]!["command"] = Path.Combine(empty.Path, "missing-contextguru");
+        Write(target.ConfigPath, root.ToJsonString());
+        AgeFiles(dir);
+        var beforeText = File.ReadAllText(target.ConfigPath);
+
+        var first = RunDoctorAgent(dir, empty.Path, probeDb, "doctor", "--agent", "claude");
+        var second = RunDoctorAgent(dir, empty.Path, probeDb, "doctor", "--agent", "claude");
+
+        Assert.Equal(0, first.Code);
+        Assert.Equal("", first.Error);
+        Assert.Contains("probe: unverified", first.Output);
+        Assert.Equal(first, second);
+        Assert.Equal(beforeText, File.ReadAllText(target.ConfigPath));
+        Assert.Equal(Old, File.GetLastWriteTimeUtc(target.ConfigPath));
+    }
+
+    [Fact]
+    public void Doctor_Agent_Grok_ReportsUnverifiedWithoutRewritingConfig()
+    {
+        using var dir = new TempDir();
+        using var empty = new TempDir();
+        var target = Target("grok", dir);
+        Write(target.ConfigPath, "[mcp_servers]\n");
+        foreach (var name in AgentTargets.CommandNames)
+        {
+            Write(target.GetCommandPath(name), TemplateRenderer.Render(name, target));
+        }
+        AgeFiles(dir);
+        var beforeText = File.ReadAllText(target.ConfigPath);
+
+        var (code, output, error) = RunDoctorAgent(dir, empty.Path, Path.Combine(dir.Path, "probe.db"), "doctor", "--agent", "grok");
+
+        Assert.Equal(0, code);
+        Assert.Equal("", error);
+        Assert.Contains("probe: unverified", output);
+        Assert.Equal(beforeText, File.ReadAllText(target.ConfigPath));
+        Assert.Equal(Old, File.GetLastWriteTimeUtc(target.ConfigPath));
+    }
+
+    [Theory]
+    [InlineData("doctor")]
+    [InlineData("doctor", "--agent")]
+    [InlineData("doctor", "--agent", "vim")]
+    [InlineData("doctor", "--agent", "claude", "extra")]
+    public void Doctor_Agent_InvalidArgs_ReturnsUsageAndExit2(params string[] args)
+    {
+        using var dir = new TempDir();
+        using var empty = new TempDir();
+
+        var (code, output, error) = RunDoctorAgent(dir, empty.Path, Path.Combine(dir.Path, "probe.db"), args);
+
+        Assert.Equal(2, code);
+        Assert.Empty(output);
+        Assert.Contains("doctor --agent", error);
+    }
+
     [Fact]
     public void Agents_List_RepresentativeFixture_ReportsEachSupportedAgentOnceWithEvidence()
     {
@@ -1785,7 +1908,7 @@ public class InstallerTests
 
         Assert.Equal(2, result.ExitCode);
         Assert.Empty(result.Stdout);
-        Assert.Contains("install|uninstall --agent claude|codex|cursor|antigravity|opencode|grok|muse | install --all [--dry-run] | agents --list", result.Stderr);
+        Assert.Contains("install|uninstall --agent claude|codex|cursor|antigravity|opencode|grok|muse | install --all [--dry-run] | doctor --agent claude|codex|cursor|antigravity|opencode|grok|muse | agents --list", result.Stderr);
     }
 
     [Fact]

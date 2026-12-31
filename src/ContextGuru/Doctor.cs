@@ -2,12 +2,38 @@ using System.Reflection;
 using ContextGuru.Core.Operations;
 using ContextGuru.Infrastructure.Projects;
 using ContextGuru.Infrastructure.Storage;
+using ContextGuru.Install;
 
 namespace ContextGuru;
 
-/// <summary>Runs non-mutating environment and database diagnostics for --doctor.</summary>
+/// <summary>Runs non-mutating environment and database diagnostics for --doctor and doctor --agent.</summary>
 public static class Doctor
 {
+    public static int RunAgent(string[] args, string baseFolder, TextWriter output, TextWriter error, string? searchPath = null, string? probeDbPath = null)
+    {
+        if (probeDbPath is not null)
+        {
+            return Installer.Run(args, baseFolder, output, error, searchPath, probeDbPath);
+        }
+
+        var tempDir = Directory.CreateTempSubdirectory("cg-doctor-").FullName;
+        try
+        {
+            return Installer.Run(args, baseFolder, output, error, searchPath, Path.Combine(tempDir, "probe.db"));
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Best-effort cleanup of throwaway probe directory.
+            }
+        }
+    }
+
     public static int Run(string dbPath, string workingFolder, TextWriter output) =>
         Run(dbPath, workingFolder, output, new DiagnosticsRunner(new FileSystemProjectResolver(), new SqliteDatabaseDiagnostics()));
 

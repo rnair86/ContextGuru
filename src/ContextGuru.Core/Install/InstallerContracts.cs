@@ -34,3 +34,28 @@ public sealed record AgentInstallPreview(
 
 /// <summary>Outcome of attempting to install ContextGuru for one detected agent.</summary>
 public sealed record AgentInstallResult(string Agent, bool Succeeded, string? Error = null);
+
+public enum AgentProbeStatus
+{
+    Verified,
+    Unverified,
+    Failed,
+}
+
+/// <summary>Read-only verification report for one agent registration.</summary>
+public sealed record AgentDoctorReport(
+    string Agent,
+    string ConfigPath,
+    string? Command,
+    IReadOnlyList<string> CommandArgs,
+    IReadOnlyList<string> MissingCommands,
+    IReadOnlyList<string> UnmanagedCommands,
+    AgentProbeStatus ProbeStatus,
+    IReadOnlyList<string> Tools,
+    string? Detail = null)
+{
+    public bool IsHealthy =>
+        MissingCommands.Count == 0
+        && UnmanagedCommands.Count == 0
+        && ProbeStatus != AgentProbeStatus.Failed;
+}

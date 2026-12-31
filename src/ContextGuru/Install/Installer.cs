@@ -8,13 +8,26 @@ public static class Installer
     /// <summary>The agent part of the usage text, for example "claude|codex|cursor".</summary>
     public static string AgentChoices { get; } = string.Join('|', AgentTargets.Names);
 
-    static readonly string Usage = $"Usage: contextguru install|uninstall --agent {AgentChoices} | install --all [--dry-run] | agents --list";
+    static readonly string Usage = $"Usage: contextguru install|uninstall --agent {AgentChoices} | install --all [--dry-run] | doctor --agent {AgentChoices} | agents --list";
 
     const string BackupPolicy = "existing config and unmarked command files are copied to .bak, then .bak.1, .bak.2";
 
-    /// <summary>Runs "install|uninstall --agent &lt;agent&gt;", "install --all [--dry-run]", or "agents --list". Returns 0 on success, 2 for bad arguments, 1 for a failure.</summary>
-    public static int Run(string[] args, string baseFolder, TextWriter output, TextWriter error, string? searchPath = null)
+    /// <summary>Runs "install|uninstall --agent &lt;agent&gt;", "install --all [--dry-run]", "doctor --agent &lt;agent&gt;", or "agents --list". Returns 0 on success, 2 for bad arguments, 1 for a failure.</summary>
+    public static int Run(string[] args, string baseFolder, TextWriter output, TextWriter error, string? searchPath = null, string? probeDbPath = null)
     {
+        if (args is ["doctor", "--agent", var doctorAgent] && AgentTargets.Names.Contains(doctorAgent))
+        {
+            var report = new AgentInstaller(baseFolder).VerifyAgent(doctorAgent, probeDbPath, searchPath);
+            WriteDoctorReport(output, report);
+            return report.IsHealthy ? 0 : 1;
+        }
+
+        if (args is ["doctor", ..])
+        {
+            error.WriteLine(Usage);
+            return 2;
+        }
+
         if (args is ["agents", "--list"])
         {
             foreach (var detection in new AgentInstaller(baseFolder).DetectAgents(searchPath))
@@ -91,6 +104,36 @@ public static class Installer
             error.WriteLine($"Error: {e.Message}");
             return 1;
         }
+    }
+
+    static void WriteDoctorReport(TextWriter output, AgentDoctorReport report)
+    {
+        output.WriteLine($"agent: {report.Agent}");
+        output.WriteLine($"config: {report.ConfigPath}");
+        if (report.Command is not null)
+        {
+            var argsText = report.CommandArgs.Count > 0 ? " " + string.Join(' ', report.CommandArgs) : "";
+            output.WriteLine($"command: {report.Command}{argsText}");
+        }
+        var total = AgentTargets.CommandNames.Count();
+        var present = total - report.MissingCommands.Count - report.UnmanagedCommands.Count;
+        output.WriteLine($"commands: {present}/{total} present and marked");
+        foreach (var path in report.MissingCommands)
+        {
+            output.WriteLine($"missing command: {path}");
+        }
+        foreach (var path in report.UnmanagedCommands)
+        {
+            output.WriteLine($"unmanaged command: {path}");
+        }
+        var probeLine = report.ProbeStatus switch
+        {
+            AgentProbeStatus.Verified => $"probe: verified ({report.Tools.Count} tools: {string.Join(", ", report.Tools)})",
+            AgentProbeStatus.Unverified => $"probe: unverified ({OneLine(report.Detail)})",
+            AgentProbeStatus.Failed => $"probe: failed ({OneLine(report.Detail)})",
+            _ => throw new ArgumentOutOfRangeException(nameof(report), report.ProbeStatus, null),
+        };
+        output.WriteLine(probeLine);
     }
 
     static void WritePreview(TextWriter output, AgentInstallPreview preview)
