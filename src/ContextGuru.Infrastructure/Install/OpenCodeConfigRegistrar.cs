@@ -110,7 +110,7 @@ public sealed class OpenCodeConfigRegistrar : IAgentConfigRegistrar
 
     string FindOpenCode() => AgentCli.Find(Cli, OpenCodeSearchPath ?? Environment.GetEnvironmentVariable("PATH"));
 
-    static void RejectUnsupportedJsonc(string configDir)
+    internal static void RejectUnsupportedJsonc(string configDir)
     {
         var jsoncPath = Path.Combine(configDir, "opencode.jsonc");
         if (Path.Exists(jsoncPath))
@@ -119,7 +119,7 @@ public sealed class OpenCodeConfigRegistrar : IAgentConfigRegistrar
         }
     }
 
-    static void ValidateShape(JsonObject root, string path)
+    internal static void ValidateShape(JsonObject root, string path)
     {
         if (root.TryGetPropertyValue("mcp", out var mcp))
         {
@@ -134,5 +134,5 @@ public sealed class OpenCodeConfigRegistrar : IAgentConfigRegistrar
         }
     }
 
-    static JsonObject? GetServers(JsonObject? root) => (root?["mcp"] as JsonObject)?["servers"] as JsonObject;
+    internal static JsonObject? GetServers(JsonObject? root) => (root?["mcp"] as JsonObject)?["servers"] as JsonObject;
 }

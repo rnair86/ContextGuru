@@ -74,9 +74,12 @@ Handoffs are stored as plaintext. Never put secrets in one.
 
 ```powershell
 contextguru --doctor
+contextguru doctor --agent claude
 ```
 
 `--doctor` prints the version, database path, schema version, the project it resolves from the current folder, and a write test. It exits 0 when the schema check and the write test pass, also when the database does not exist yet (the write test is then skipped). It exits 1 if either fails, for example a database that is newer than the tool.
+
+`doctor --agent <agent>` verifies an existing agent registration without modifying configuration. It checks the four marked command files, reads the configured server entry where read-only inspection is available, and probes an isolated MCP `tools/list` handshake using a temporary database. It exits 0 when all four commands are present and marked and the probe either verifies 4 tools or reports `unverified` (for example, an unavailable executable or Grok Build). It exits 1 if a command is missing or unmarked or the registration/probe fails, and exits 2 for invalid arguments.
 
 ## License
 
