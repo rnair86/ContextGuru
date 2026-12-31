@@ -1461,6 +1461,27 @@ public class InstallerTests
     }
 
     [Fact]
+    public void Install_All_CliAgentInSearchPath_ForwardsSearchPathToRegistrar()
+    {
+        using var dir = new TempDir();
+        using var stub = new TempDir();
+        var marker = Path.Combine(stub.Path, "grok-invoked.txt");
+        var stubPath = Path.Combine(stub.Path, OperatingSystem.IsWindows() ? "grok.cmd" : "grok");
+        var script = OperatingSystem.IsWindows()
+            ? $"@echo off\r\necho %* > \"{marker}\"\r\nexit /b 1\r\n"
+            : $"#!/bin/sh\necho \"$@\" > \"{marker}\"\nexit 1\n";
+        File.WriteAllText(stubPath, script);
+
+        var (code, output, error) = RunPreview(dir, stub.Path, "install", "--all");
+
+        Assert.Equal(1, code);
+        Assert.True(File.Exists(marker));
+        Assert.Contains("grok", error);
+        Assert.DoesNotContain("Could not find grok", error);
+        Assert.Empty(output);
+    }
+
+    [Fact]
     public void Agents_List_RepresentativeFixture_ReportsEachSupportedAgentOnceWithEvidence()
     {
         using var dir = new TempDir();
