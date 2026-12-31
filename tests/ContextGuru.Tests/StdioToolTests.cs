@@ -1029,6 +1029,47 @@ public sealed partial class StdioToolTests : IAsyncLifetime
         Assert.Contains($"  - {relative}", body, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task SaveAndGet_WithIssueAndPullRequestLinks_PreservesOrderAndTypes()
+    {
+        const string issueUrl = "https://github.com/rnair86/ContextGuru/issues/72";
+        const string prUrl = "https://github.com/rnair86/ContextGuru/pull/100";
+        var bodyWithLinks = Valid + $"\n## Links\n- {prUrl}\n- {issueUrl}\n";
+
+        var save = await Call("save_context", new() { ["summary"] = "with links", ["body"] = bodyWithLinks, ["name"] = "linked" });
+        Assert.True(save.IsError is not true);
+
+        var body = Json(await Call("get_context", new() { ["name"] = "linked" })).GetProperty("body").GetString()!;
+        var prIndex = body.IndexOf(prUrl, StringComparison.Ordinal);
+        var issueIndex = body.IndexOf(issueUrl, StringComparison.Ordinal);
+        Assert.True(prIndex >= 0, $"Expected PR URL in body: {body}");
+        Assert.True(issueIndex > prIndex, "Expected link order (PR before issue) to be preserved.");
+    }
+
+    [Fact]
+    public async Task Save_WithMalformedLink_ReturnsValidationErrorBeforeWriting()
+    {
+        var badBody = Valid + "\n## Links\n- http://github.com/rnair86/ContextGuru/issues/72\n";
+
+        var save = await Call("save_context", new() { ["summary"] = "bad link", ["body"] = badBody, ["name"] = "badlink" });
+        Assert.True(save.IsError);
+        Assert.Contains("Invalid link in \"## Links\"", Text(save), StringComparison.Ordinal);
+
+        var get = Json(await Call("get_context", new() { ["name"] = "badlink" }));
+        Assert.False(get.GetProperty("found").GetBoolean());
+    }
+
+    [Fact]
+    public async Task SaveAndGet_WithOmittedLinks_PreservesLegacyBehavior()
+    {
+        var save = await Call("save_context", new() { ["summary"] = "no links", ["body"] = Valid, ["name"] = "legacy" });
+        Assert.True(save.IsError is not true);
+
+        var body = Json(await Call("get_context", new() { ["name"] = "legacy" })).GetProperty("body").GetString()!;
+        Assert.DoesNotContain("## Links", body, StringComparison.Ordinal);
+        Assert.Contains("## Goal", body, StringComparison.Ordinal);
+    }
+
     static int CountOccurrences(string text, string value)
     {
         var count = 0;
