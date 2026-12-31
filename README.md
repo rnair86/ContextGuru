@@ -15,11 +15,14 @@ It is a .NET tool (`contextguru`) that talks to the agent over stdio. The databa
 ## Build and install
 
 ```powershell
-local/build.ps1     # restore, build, test, format check
-local/install.ps1   # build.ps1, then pack and install as a global tool, then --doctor
+local/build.ps1        # restore, build, test, format check
+local/install.ps1      # build.ps1, then pack and install as a global tool, then --doctor
+local/test-install.ps1 # pack and install into an isolated temp tool path, then --doctor
 ```
 
-Both scripts stop at the first failing step. `install.ps1` replaces any installed `ContextGuru` global tool with the version in `src/ContextGuru/ContextGuru.csproj`.
+All three scripts stop at the first failing step. `install.ps1` replaces any installed `ContextGuru` global tool with the version in `src/ContextGuru/ContextGuru.csproj`.
+
+`test-install.ps1` is an isolated check. It packs into a temporary feed, installs with `--tool-path` into a temporary folder, and runs the installed `contextguru --doctor` against a temporary database. It checks that the fresh database reports `write test: skipped` and that installing from an empty feed fails. No global tool or real database is touched.
 
 Before upgrading, close the agents that use ContextGuru. If a running server holds the tool, the uninstall step fails and the script stops. If any step fails, fix the cause and run `install.ps1` again.
 
