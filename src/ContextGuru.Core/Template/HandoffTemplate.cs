@@ -129,29 +129,31 @@ public static partial class HandoffTemplate
 
     static bool IsValidGitHubLink(string candidate)
     {
-        if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri))
+        if (candidate.Contains('?') || candidate.Contains('#')
+            || !Uri.TryCreate(candidate, UriKind.Absolute, out var uri))
         {
             return false;
         }
         if (!uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase)
             || !uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
             || !uri.IsDefaultPort
-            || uri.UserInfo.Length > 0
-            || uri.Query.Length > 0
-            || uri.Fragment.Length > 0)
+            || uri.UserInfo.Length > 0)
         {
             return false;
         }
 
-        var path = uri.AbsolutePath;
-        if (!path.StartsWith('/'))
+        // Check against the raw path so dot segments like "/foo/../repo" are not silently normalized away.
+        var pathStart = candidate.IndexOf('/', uri.Scheme.Length + 3);
+        if (pathStart < 0)
         {
             return false;
         }
-        var segments = path[1..].Split('/');
+        var segments = candidate[(pathStart + 1)..].Split('/');
         return segments.Length == 4
             && GitHubSegmentPattern().IsMatch(segments[0])
             && GitHubSegmentPattern().IsMatch(segments[1])
+            && segments[0] is not ("." or "..")
+            && segments[1] is not ("." or "..")
             && segments[2] is "issues" or "pull"
             && PositiveIntegerPattern().IsMatch(segments[3]);
     }
