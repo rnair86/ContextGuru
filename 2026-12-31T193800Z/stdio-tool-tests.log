@@ -1,0 +1,19 @@
+Test run for D:\Projects\ContextGuru\.worktrees\71-changed-paths-handoff\tests\ContextGuru.Tests\bin\Release\net10.0\ContextGuru.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.2 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.4+50e68bbb8b (64-bit .NET 10.0.16)
+[xUnit.net 00:00:00.28]   Discovering: ContextGuru.Tests
+[xUnit.net 00:00:00.66]   Discovered:  ContextGuru.Tests
+[xUnit.net 00:00:00.75]   Starting:    ContextGuru.Tests
+  Passed ContextGuru.Tests.StdioToolTests.SaveAndGet_WithStagedUnstagedUntrackedRenamedAndIgnored_DeduplicatesAndTracksRenameEndpoints [6 s]
+  Passed ContextGuru.Tests.StdioToolTests.SaveAndGet_WithSpacesAndUnicodeChangedPath_SurvivesRoundTrip [5 s]
+  Passed ContextGuru.Tests.StdioToolTests.SaveAndGet_WhenGitStatusFails_ReportsUnknownRatherThanClean [5 s]
+[xUnit.net 00:00:25.15]   Finished:    ContextGuru.Tests
+  Passed ContextGuru.Tests.StdioToolTests.SaveAndGet_OnGitBranch_PreservesFullCommitAndBranch [4 s]
+
+Test Run Successful.
+Total tests: 4
+     Passed: 4
+ Total time: 26.5217 Seconds
