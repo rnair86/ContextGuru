@@ -90,12 +90,15 @@ public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRe
         return previews;
     }
 
+    static readonly HashSet<string> ExpectedToolNames = ["save_context", "get_context", "list_contexts", "remove_context"];
+
     /// <summary>Verifies an agent's configured executable and four marked commands without modifying configuration.</summary>
     public AgentDoctorReport VerifyAgent(string agent, string? probeDbPath = null, string? searchPath = null)
     {
         var target = AgentTargets.For(agent, baseFolder);
         var (missing, unmanaged) = InspectCommands(target);
-        var (command, commandArgs, earlyStatus, detail) = InspectRegistration(target, searchPath);
+        var effectiveSearchPath = searchPath ?? Environment.GetEnvironmentVariable("PATH");
+        var (command, commandArgs, earlyStatus, detail) = InspectRegistration(target, effectiveSearchPath);
 
         if (earlyStatus is { } status)
         {
@@ -112,7 +115,7 @@ public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRe
             return new(agent, target.ConfigPath, command, commandArgs, missing, unmanaged, AgentProbeStatus.Unverified, [], "no probe database path provided.");
         }
 
-        var (probeStatus, tools, probeDetail) = ProbeTools(command, commandArgs, probeDbPath);
+        var (probeStatus, tools, probeDetail) = ProbeTools(command, commandArgs, probeDbPath, effectiveSearchPath);
         return new(agent, target.ConfigPath, command, commandArgs, missing, unmanaged, probeStatus, tools, probeDetail);
     }
 
@@ -128,7 +131,14 @@ public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRe
                 missing.Add(path);
                 continue;
             }
-            if (!target.IsManagedCommand(File.ReadAllText(path)))
+            try
+            {
+                if (!target.IsManagedCommand(File.ReadAllText(path)))
+                {
+                    unmanaged.Add(path);
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 unmanaged.Add(path);
             }
@@ -144,8 +154,8 @@ public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRe
             {
                 "claude" or "cursor" or "antigravity" => InspectJsonServer(target.ConfigPath, "mcpServers"),
                 "opencode" => InspectOpenCodeServer(target.ConfigPath),
-                "codex" => InspectCodexServer(target.ConfigPath, searchPath ?? Environment.GetEnvironmentVariable("PATH")),
-                "muse" => InspectMuseServer(target.ConfigPath, searchPath ?? Environment.GetEnvironmentVariable("PATH")),
+                "codex" => InspectCodexServer(target.ConfigPath, searchPath),
+                "muse" => InspectMuseServer(target.ConfigPath, searchPath),
                 "grok" => (null, [], AgentProbeStatus.Unverified, "grok registration cannot be inspected read-only without modifying config."),
                 _ => (null, [], AgentProbeStatus.Unverified, $"read-only inspection is not supported for {target.Agent}."),
             };
@@ -174,26 +184,23 @@ public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRe
         {
             return (null, [], AgentProbeStatus.Failed, $"contextguru entry in {configPath} is missing a valid command.");
         }
-        var args = ReadStringArray(entry["args"]);
+        if (!TryReadOptionalStringArray(entry["args"], out var args))
+        {
+            return (null, [], AgentProbeStatus.Failed, $"contextguru entry in {configPath} has malformed args.");
+        }
         return (command, args, null, null);
     }
 
     static (string? Command, string[] Args, AgentProbeStatus? EarlyStatus, string? Detail) InspectOpenCodeServer(string configPath)
     {
+        OpenCodeConfigRegistrar.RejectUnsupportedJsonc(Path.GetDirectoryName(configPath)!);
         var resolved = AtomicFileWriter.ResolveLink(configPath);
-        var config = StrictJsonConfig.Read(resolved, (root, path) =>
-        {
-            if (root.TryGetPropertyValue("mcp", out var section) && section is not JsonObject)
-            {
-                throw new InstallerException($"mcp in {path} is not a JSON object.");
-            }
-        });
-        if (config?.Root["mcp"] is not JsonObject servers || servers["contextguru"] is not JsonObject entry)
+        var config = StrictJsonConfig.Read(resolved, OpenCodeConfigRegistrar.ValidateShape);
+        if (OpenCodeConfigRegistrar.GetServers(config?.Root) is not { } servers || servers["contextguru"] is not JsonObject entry)
         {
             return (null, [], AgentProbeStatus.Failed, $"contextguru is not registered in {configPath}.");
         }
-        var parts = ReadStringArray(entry["command"]);
-        if (parts.Length == 0 || string.IsNullOrWhiteSpace(parts[0]))
+        if (!TryReadRequiredStringArray(entry["command"], out var parts) || parts.Length == 0 || string.IsNullOrWhiteSpace(parts[0]))
         {
             return (null, [], AgentProbeStatus.Failed, $"contextguru entry in {configPath} is missing a valid command array.");
         }
@@ -227,7 +234,11 @@ public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRe
         {
             return (null, [], AgentProbeStatus.Failed, "Could not read stdio registration from `codex mcp get`.");
         }
-        return (command, ReadStringArray(transport["args"]), null, null);
+        if (!TryReadOptionalStringArray(transport["args"], out var args))
+        {
+            return (null, [], AgentProbeStatus.Failed, "Malformed args from `codex mcp get`.");
+        }
+        return (command, args, null, null);
     }
 
     static (string? Command, string[] Args, AgentProbeStatus? EarlyStatus, string? Detail) InspectMuseServer(string configPath, string? searchPath)
@@ -257,29 +268,78 @@ public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRe
         {
             return (null, [], AgentProbeStatus.Failed, "Could not read stdio registration from `muse mcp get`.");
         }
-        return (command, ReadStringArray(root["args"]), null, null);
+        if (!TryReadOptionalStringArray(root["args"], out var args))
+        {
+            return (null, [], AgentProbeStatus.Failed, "Malformed args from `muse mcp get`.");
+        }
+        return (command, args, null, null);
     }
 
-    static string[] ReadStringArray(JsonNode? node)
+    static bool TryReadOptionalStringArray(JsonNode? node, out string[] result)
+    {
+        if (node is null)
+        {
+            result = [];
+            return true;
+        }
+        return TryReadRequiredStringArray(node, out result);
+    }
+
+    static bool TryReadRequiredStringArray(JsonNode? node, out string[] result)
     {
         if (node is not JsonArray array)
         {
-            return [];
+            result = [];
+            return false;
         }
         var list = new List<string>(array.Count);
         foreach (var item in array)
         {
-            if (item is JsonValue value && value.TryGetValue(out string? text) && text is not null)
+            if (item is not JsonValue value || !value.TryGetValue(out string? text) || text is null)
             {
-                list.Add(text);
+                result = [];
+                return false;
             }
+            list.Add(text);
         }
-        return [.. list];
+        result = [.. list];
+        return true;
     }
 
-    static (AgentProbeStatus Status, string[] Tools, string? Detail) ProbeTools(string command, IReadOnlyList<string> args, string probeDbPath)
+    static string? ResolveCommand(string command, string? searchPath)
     {
-        var startInfo = new ProcessStartInfo(command)
+        if (Path.IsPathFullyQualified(command))
+        {
+            return File.Exists(command) ? command : null;
+        }
+
+        // Only resolve bare command names through fully qualified PATH entries so CWD binaries are never executed.
+        IReadOnlyList<string> candidates = OperatingSystem.IsWindows() && string.IsNullOrEmpty(Path.GetExtension(command))
+            ? [command + ".exe", command + ".cmd", command]
+            : [command];
+        var folders = (searchPath ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var folder in folders.Where(Path.IsPathFullyQualified))
+        {
+            foreach (var name in candidates)
+            {
+                var full = Path.Combine(folder, name);
+                if (File.Exists(full))
+                {
+                    return full;
+                }
+            }
+        }
+        return null;
+    }
+
+    static (AgentProbeStatus Status, string[] Tools, string? Detail) ProbeTools(string command, IReadOnlyList<string> args, string probeDbPath, string? searchPath)
+    {
+        if (ResolveCommand(command, searchPath) is not { } resolvedCommand)
+        {
+            return (AgentProbeStatus.Unverified, [], $"could not find executable: {command}");
+        }
+
+        var startInfo = new ProcessStartInfo(resolvedCommand)
         {
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -301,9 +361,13 @@ public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRe
             {
                 return (AgentProbeStatus.Unverified, [], $"could not start {command}.");
             }
+            // Drain stderr asynchronously so a noisy server cannot fill the pipe buffer and deadlock stdout.
+            process.ErrorDataReceived += (_, _) => { };
+            process.BeginErrorReadLine();
         }
         catch (Exception e) when (e is Win32Exception or FileNotFoundException or DirectoryNotFoundException)
         {
+            process?.Dispose();
             return (AgentProbeStatus.Unverified, [], $"could not start {command}: {e.Message}");
         }
 
@@ -338,15 +402,15 @@ public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRe
                     names.Add(name);
                 }
             }
-            return names.Count == 4
+            return names.Count == ExpectedToolNames.Count && ExpectedToolNames.SetEquals(names)
                 ? (AgentProbeStatus.Verified, [.. names], null)
-                : (AgentProbeStatus.Failed, [.. names], $"expected 4 tools, got {names.Count}.");
+                : (AgentProbeStatus.Failed, [.. names], $"expected tools [{string.Join(", ", ExpectedToolNames)}], got [{string.Join(", ", names)}].");
         }
         catch (OperationCanceledException)
         {
             return (AgentProbeStatus.Failed, [], "MCP tools/list probe timed out.");
         }
-        catch (Exception e) when (e is IOException or JsonException or InvalidOperationException)
+        catch (Exception e) when (e is IOException or JsonException or InvalidOperationException or ArgumentException)
         {
             return (AgentProbeStatus.Failed, [], e.Message);
         }
@@ -358,6 +422,7 @@ public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRe
             }
             catch (IOException)
             {
+                // Broken pipe is expected if the child exited before stdin closed.
             }
             try
             {
@@ -368,6 +433,7 @@ public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRe
             }
             catch (Exception e) when (e is InvalidOperationException or Win32Exception)
             {
+                // Process may have already exited between the check and Kill.
             }
             process.Dispose();
         }
@@ -381,7 +447,7 @@ public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRe
             {
                 continue;
             }
-            if (JsonNode.Parse(line) is JsonObject obj
+            if (JsonNode.Parse(line, documentOptions: StrictJsonConfig.ParseOptions) is JsonObject obj
                 && obj["id"] is JsonValue idValue
                 && idValue.TryGetValue(out int id)
                 && id == expectedId)

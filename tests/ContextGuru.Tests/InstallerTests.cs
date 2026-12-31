@@ -1549,7 +1549,6 @@ public class InstallerTests
     {
         using var dir = new TempDir();
         using var empty = new TempDir();
-        var probeDb = Path.Combine(dir.Path, "probe.db");
         new AgentInstaller(dir.Path).Install("claude");
         var target = Target("claude", dir);
         var root = JsonNode.Parse(File.ReadAllText(target.ConfigPath))!.AsObject();
@@ -1558,7 +1557,8 @@ public class InstallerTests
         root["mcpServers"]!["contextguru"]!["args"] = new JsonArray(exePath);
         Write(target.ConfigPath, root.ToJsonString());
 
-        var (code, output, error) = RunDoctorAgent(dir, empty.Path, probeDb, "doctor", "--agent", "claude");
+        // Pass null probeDbPath to exercise the production temp-database path.
+        var (code, output, error) = RunDoctorAgent(dir, Environment.GetEnvironmentVariable("PATH") ?? "", null, "doctor", "--agent", "claude");
 
         Assert.Equal(0, code);
         Assert.Equal("", error);
@@ -1569,6 +1569,191 @@ public class InstallerTests
         Assert.Contains("get_context", output);
         Assert.Contains("list_contexts", output);
         Assert.Contains("remove_context", output);
+    }
+
+    [Fact]
+    public void Doctor_Agent_OpenCode_ReadsMcpServersLayoutAndRejectsJsonc()
+    {
+        using var dir = new TempDir();
+        using var empty = new TempDir();
+        var target = Target("opencode", dir);
+        foreach (var name in AgentTargets.CommandNames)
+        {
+            Write(target.GetCommandPath(name), TemplateRenderer.Render(name, target));
+        }
+        var exePath = typeof(Doctor).Assembly.Location;
+        var configJson = new JsonObject
+        {
+            ["mcp"] = new JsonObject
+            {
+                ["servers"] = new JsonObject
+                {
+                    ["contextguru"] = new JsonObject
+                    {
+                        ["type"] = "local",
+                        ["command"] = new JsonArray("dotnet", exePath),
+                    },
+                },
+            },
+        }.ToJsonString();
+        Write(target.ConfigPath, configJson);
+
+        var (okCode, okOutput, okError) = RunDoctorAgent(dir, Environment.GetEnvironmentVariable("PATH") ?? "", null, "doctor", "--agent", "opencode");
+
+        Assert.Equal(0, okCode);
+        Assert.Equal("", okError);
+        Assert.Contains("probe: verified (4 tools:", okOutput);
+
+        var jsoncPath = Path.Combine(Path.GetDirectoryName(target.ConfigPath)!, "opencode.jsonc");
+        File.WriteAllText(jsoncPath, "{}");
+
+        var (badCode, badOutput, badError) = RunDoctorAgent(dir, empty.Path, null, "doctor", "--agent", "opencode");
+
+        Assert.Equal(1, badCode);
+        Assert.Equal("", badError);
+        Assert.Contains("opencode.jsonc", badOutput);
+    }
+
+    [Fact]
+    public void Doctor_Agent_NoisyStderr_DoesNotDeadlockAndVerifiesFourTools()
+    {
+        using var dir = new TempDir();
+        using var empty = new TempDir();
+        new AgentInstaller(dir.Path).Install("claude");
+        var target = Target("claude", dir);
+        var script = Path.Combine(dir.Path, "noisy-mcp.mjs");
+        File.WriteAllText(script, """
+            import readline from 'node:readline';
+            process.stderr.write('x'.repeat(250 * 1024));
+            const rl = readline.createInterface({ input: process.stdin });
+            rl.on('line', line => {
+              const msg = JSON.parse(line);
+              if (msg.id === 1) {
+                console.log(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { capabilities: {} } }));
+              } else if (msg.id === 2) {
+                console.log(JSON.stringify({ jsonrpc: '2.0', id: 2, result: { tools: [
+                  { name: 'save_context' }, { name: 'get_context' }, { name: 'list_contexts' }, { name: 'remove_context' }
+                ] } }));
+              }
+            });
+            """);
+        var root = JsonNode.Parse(File.ReadAllText(target.ConfigPath))!.AsObject();
+        root["mcpServers"]!["contextguru"]!["command"] = "node";
+        root["mcpServers"]!["contextguru"]!["args"] = new JsonArray(script);
+        Write(target.ConfigPath, root.ToJsonString());
+
+        var (code, output, error) = RunDoctorAgent(dir, Environment.GetEnvironmentVariable("PATH") ?? "", null, "doctor", "--agent", "claude");
+
+        Assert.Equal(0, code);
+        Assert.Equal("", error);
+        Assert.Contains("probe: verified (4 tools:", output);
+    }
+
+    [Fact]
+    public void Doctor_Agent_BareCommandNotOnSearchPath_ReportsUnverifiedWithoutRunningCwdBinary()
+    {
+        using var dir = new TempDir();
+        using var empty = new TempDir();
+        new AgentInstaller(dir.Path).Install("claude");
+        var target = Target("claude", dir);
+        var marker = Path.Combine(dir.Path, "cwd-ran.txt");
+        var cwdStub = Path.Combine(Directory.GetCurrentDirectory(), OperatingSystem.IsWindows() ? "cg-cwd-probe-test.cmd" : "cg-cwd-probe-test");
+        File.WriteAllText(cwdStub, OperatingSystem.IsWindows()
+            ? $"@echo off\r\necho ran > \"{marker}\"\r\n"
+            : $"#!/bin/sh\necho ran > \"{marker}\"\n");
+        try
+        {
+            var root = JsonNode.Parse(File.ReadAllText(target.ConfigPath))!.AsObject();
+            root["mcpServers"]!["contextguru"]!["command"] = "cg-cwd-probe-test";
+            Write(target.ConfigPath, root.ToJsonString());
+
+            var (code, output, error) = RunDoctorAgent(dir, empty.Path, null, "doctor", "--agent", "claude");
+
+            Assert.Equal(0, code);
+            Assert.Equal("", error);
+            Assert.Contains("probe: unverified", output);
+            Assert.False(File.Exists(marker));
+        }
+        finally
+        {
+            File.Delete(cwdStub);
+        }
+    }
+
+    [Fact]
+    public void Doctor_Agent_LockedCommandFile_NamesFileAndReturnsExit1()
+    {
+        using var dir = new TempDir();
+        using var empty = new TempDir();
+        new AgentInstaller(dir.Path).Install("claude");
+        var target = Target("claude", dir);
+        var lockedPath = target.GetCommandPath("save-context");
+        using var lockStream = new FileStream(lockedPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        var (code, output, error) = RunDoctorAgent(dir, empty.Path, null, "doctor", "--agent", "claude");
+
+        Assert.Equal(1, code);
+        Assert.Equal("", error);
+        Assert.Contains($"unmanaged command: {lockedPath}", output);
+    }
+
+    [Fact]
+    public void Doctor_Agent_DuplicateIdInProbeResponse_ReportsFailedWithoutCrashing()
+    {
+        using var dir = new TempDir();
+        new AgentInstaller(dir.Path).Install("claude");
+        var target = Target("claude", dir);
+        var script = Path.Combine(dir.Path, "dup-id-mcp.mjs");
+        File.WriteAllText(script, """
+            import readline from 'node:readline';
+            const rl = readline.createInterface({ input: process.stdin });
+            rl.on('line', () => {
+              console.log('{"jsonrpc":"2.0","id":1,"id":1,"result":{}}');
+            });
+            """);
+        var root = JsonNode.Parse(File.ReadAllText(target.ConfigPath))!.AsObject();
+        root["mcpServers"]!["contextguru"]!["command"] = "node";
+        root["mcpServers"]!["contextguru"]!["args"] = new JsonArray(script);
+        Write(target.ConfigPath, root.ToJsonString());
+
+        var (code, output, error) = RunDoctorAgent(dir, Environment.GetEnvironmentVariable("PATH") ?? "", null, "doctor", "--agent", "claude");
+
+        Assert.Equal(1, code);
+        Assert.Equal("", error);
+        Assert.Contains("probe: failed", output);
+    }
+
+    [Fact]
+    public void Doctor_Agent_WrongToolNames_ReportsFailed()
+    {
+        using var dir = new TempDir();
+        new AgentInstaller(dir.Path).Install("claude");
+        var target = Target("claude", dir);
+        var script = Path.Combine(dir.Path, "wrong-tools-mcp.mjs");
+        File.WriteAllText(script, """
+            import readline from 'node:readline';
+            const rl = readline.createInterface({ input: process.stdin });
+            rl.on('line', line => {
+              const msg = JSON.parse(line);
+              if (msg.id === 1) {
+                console.log(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { capabilities: {} } }));
+              } else if (msg.id === 2) {
+                console.log(JSON.stringify({ jsonrpc: '2.0', id: 2, result: { tools: [
+                  { name: 'a' }, { name: 'b' }, { name: 'c' }, { name: 'd' }
+                ] } }));
+              }
+            });
+            """);
+        var root = JsonNode.Parse(File.ReadAllText(target.ConfigPath))!.AsObject();
+        root["mcpServers"]!["contextguru"]!["command"] = "node";
+        root["mcpServers"]!["contextguru"]!["args"] = new JsonArray(script);
+        Write(target.ConfigPath, root.ToJsonString());
+
+        var (code, output, error) = RunDoctorAgent(dir, Environment.GetEnvironmentVariable("PATH") ?? "", null, "doctor", "--agent", "claude");
+
+        Assert.Equal(1, code);
+        Assert.Equal("", error);
+        Assert.Contains("probe: failed", output);
     }
 
     [Fact]
