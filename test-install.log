@@ -1,0 +1,13 @@
+> pwsh -File local/test-install.ps1
+Tool 'contextguru' (version '0.1.0') was successfully installed.
+PASS: pack and isolated tool install (0.1.0)
+PASS: installed contextguru --doctor (version: 0.1.0, write test: skipped)
+PASS: install from empty feed fails as expected (exit code 1)
+EXIT:0
+
+> pwsh -File local/build.ps1
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+Passed!  - Failed:     0, Passed:   491, Skipped:     0, Total:   491, Duration: 1 m 5 s - ContextGuru.Tests.dll (net10.0)
+EXIT:0
