@@ -12,6 +12,7 @@ public static partial class HandoffTemplate
     public const int MaxBodyLength = 20_000;
     public const int MaxChangedPaths = 50;
     public const string GitRevisionHeading = "Git revision (v1)";
+    const string PathEntryPrefix = "\n  - ";
     const string TruncatedPathsLine = "\n  - ... (truncated)";
 
     static readonly string[] Required = ["Goal", "Done", "Decisions", "Open tasks", "Next steps"];
@@ -121,28 +122,25 @@ public static partial class HandoffTemplate
 
         builder.Append("\n- Changed paths:");
         var limit = Math.Min(changedPaths.Paths.Count, MaxChangedPaths);
-        var truncated = changedPaths.Truncated || changedPaths.Paths.Count > MaxChangedPaths;
-        if (!truncated && maxLength is not null)
+        var entries = new string[limit];
+        var fullLength = builder.Length;
+        for (var i = 0; i < limit; i++)
         {
-            var fullLength = builder.Length;
-            for (var i = 0; i < limit; i++)
-            {
-                fullLength += 5 + changedPaths.Paths[i].Length; // "\n  - " + path
-            }
-            if (fullLength > maxLength.Value)
-            {
-                truncated = true;
-            }
+            entries[i] = $"{PathEntryPrefix}{changedPaths.Paths[i]}";
+            fullLength += entries[i].Length;
         }
+
+        var truncated = changedPaths.Truncated
+            || changedPaths.Paths.Count > MaxChangedPaths
+            || (maxLength is not null && fullLength > maxLength.Value);
 
         for (var i = 0; i < limit; i++)
         {
-            var entry = $"\n  - {changedPaths.Paths[i]}";
-            if (truncated && maxLength is not null && builder.Length + entry.Length + TruncatedPathsLine.Length > maxLength.Value)
+            if (truncated && maxLength is not null && builder.Length + entries[i].Length + TruncatedPathsLine.Length > maxLength.Value)
             {
                 break;
             }
-            builder.Append(entry);
+            builder.Append(entries[i]);
         }
 
         if (truncated)

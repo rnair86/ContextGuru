@@ -285,6 +285,39 @@ public class HandoffTemplateTests
     }
 
     [Fact]
+    public void FormatGitRevision_WithExactlyMaxChangedPaths_IncludesAllWithoutTruncation()
+    {
+        var commit = new string('3', 40);
+        var paths = Enumerable.Range(0, HandoffTemplate.MaxChangedPaths).Select(i => $"file-{i:D3}.txt").ToList();
+
+        var formatted = HandoffTemplate.FormatGitRevision(commit, "main", new GitChangedPaths(paths));
+
+        Assert.Contains($"  - file-{HandoffTemplate.MaxChangedPaths - 1:D3}.txt", formatted, StringComparison.Ordinal);
+        Assert.DoesNotContain("... (truncated)", formatted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FormatGitRevision_WithExactTruncatedBudget_KeepsFittingFirstPath()
+    {
+        var commit = new string('4', 40);
+        var paths = new[] { "alpha.txt", "beta-very-long-filename-that-forces-truncation.txt" };
+        var exactOnePlusMarker = HandoffTemplate.FormatGitRevision(
+            commit,
+            "main",
+            new GitChangedPaths(["alpha.txt"], Truncated: true));
+
+        var formatted = HandoffTemplate.FormatGitRevision(
+            commit,
+            "main",
+            new GitChangedPaths(paths),
+            maxLength: exactOnePlusMarker.Length);
+
+        Assert.Equal(exactOnePlusMarker, formatted);
+        Assert.Contains("  - alpha.txt", formatted, StringComparison.Ordinal);
+        Assert.DoesNotContain("beta-very-long-filename-that-forces-truncation.txt", formatted, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Validate_FormattedGitRevisionAppendedToValidBody_IsRejectedAsReserved() =>
         Assert.Contains(
             Messages("s", Valid + "\n" + HandoffTemplate.FormatGitRevision(new string('a', 40), "main")),

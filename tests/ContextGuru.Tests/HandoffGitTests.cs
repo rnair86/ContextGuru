@@ -324,18 +324,57 @@ public sealed class HandoffGitTests : IDisposable
         Assert.Null(HandoffGit.ParseStatus(stdout));
 
     [Fact]
-    public void Read_WhenStatusStdoutExceedsLimit_ReturnsTruncatedWithEmptyPaths()
+    public void Read_WithWorktreeRenameViaIntentToAdd_RecordsBothEndpoints()
+    {
+        var repo = InitRepo("worktree-renamed");
+        File.WriteAllText(Path.Combine(repo, "my notes.txt"), "hello world content for rename detection");
+        RunGit(repo, "add", "my notes.txt");
+        RunGit(repo, "-c", "commit.gpgsign=false", "commit", "-m", "add notes");
+        File.Move(Path.Combine(repo, "my notes.txt"), Path.Combine(repo, "moved.txt"));
+        RunGit(repo, "add", "-N", "moved.txt");
+
+        var revision = new HandoffGit().Read(repo);
+
+        Assert.NotNull(revision);
+        Assert.NotNull(revision.ChangedPaths);
+        Assert.Equal(["moved.txt", "my notes.txt"], revision.ChangedPaths.Paths);
+    }
+
+    [Fact]
+    public void Read_WhenStatusStdoutExceedsLimit_KeepsCompletePrefixAndMarksTruncated()
     {
         var repo = InitRepo("status-overflow");
-        File.WriteAllText(Path.Combine(repo, "a-very-long-untracked-filename-for-overflow.txt"), "x");
-        var reader = new HandoffGit { StatusOutputLimitChars = 16 };
+        File.WriteAllText(Path.Combine(repo, "0-short.txt"), "1");
+        File.WriteAllText(Path.Combine(repo, "z-very-long-untracked-filename-for-overflow.txt"), "x");
+        var reader = new HandoffGit { StatusOutputLimitChars = 25 };
 
         var revision = reader.Read(repo);
 
         Assert.NotNull(revision);
         Assert.NotNull(revision.ChangedPaths);
         Assert.True(revision.ChangedPaths.Truncated);
-        Assert.Empty(revision.ChangedPaths.Paths);
+        Assert.Contains("0-short.txt", revision.ChangedPaths.Paths);
+        Assert.DoesNotContain("z-very-long-untracked-filename-for-overflow.txt", revision.ChangedPaths.Paths);
+    }
+
+    [Fact]
+    public void ParseStatus_WorktreeRename_RecordsBothEndpoints()
+    {
+        var parsed = HandoffGit.ParseStatus(" R moved.txt\0my notes.txt\0");
+
+        Assert.NotNull(parsed);
+        Assert.False(parsed.Truncated);
+        Assert.Equal(["moved.txt", "my notes.txt"], parsed.Paths);
+    }
+
+    [Fact]
+    public void ParseStatus_AllowIncompleteTail_DropsPartialRecordAndHalfRename()
+    {
+        var parsed = HandoffGit.ParseStatus("M  first.txt\0R  new.txt\0old", allowIncompleteTail: true);
+
+        Assert.NotNull(parsed);
+        Assert.True(parsed.Truncated);
+        Assert.Equal(["first.txt"], parsed.Paths);
     }
 
     [Fact]

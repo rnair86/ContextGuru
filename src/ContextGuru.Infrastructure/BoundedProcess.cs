@@ -7,6 +7,13 @@ namespace ContextGuru.Infrastructure;
 /// <summary>Result of a bounded child process invocation.</summary>
 internal readonly record struct ProcessOutput(int ExitCode, string Stdout, string Stderr);
 
+/// <summary>Thrown when a bounded child process exceeds its stdout or stderr character limit.</summary>
+internal sealed class OutputLimitExceededException(string message, bool isStdout, string partialOutput) : IOException(message)
+{
+    internal bool IsStdout { get; } = isStdout;
+    internal string PartialOutput { get; } = partialOutput;
+}
+
 /// <summary>Bounded executable lookup and process execution shared by Infrastructure callers.</summary>
 internal static class BoundedProcess
 {
@@ -42,8 +49,7 @@ internal static class BoundedProcess
         Encoding? standardOutputEncoding = null,
         Action<string>? onStartError = null,
         Action? onTimeout = null,
-        Action<int>? onOutputLimitExceeded = null,
-        Action<int>? onStdoutLimitExceeded = null)
+        Action<int>? onOutputLimitExceeded = null)
     {
         var info = new ProcessStartInfo(executablePath)
         {
@@ -95,8 +101,8 @@ internal static class BoundedProcess
             using var cts = new CancellationTokenSource(timeout);
             try
             {
-                var stdout = ReadBoundedAsync(commandName, process.StandardOutput, maxOutputChars, onStdoutLimitExceeded ?? onOutputLimitExceeded, cts.Token);
-                var stderr = ReadBoundedAsync(commandName, process.StandardError, maxOutputChars, onOutputLimitExceeded, cts.Token);
+                var stdout = ReadBoundedAsync(commandName, process.StandardOutput, maxOutputChars, isStdout: true, onOutputLimitExceeded, cts.Token);
+                var stderr = ReadBoundedAsync(commandName, process.StandardError, maxOutputChars, isStdout: false, onOutputLimitExceeded, cts.Token);
                 var waitTask = process.WaitForExitAsync(cts.Token);
                 var pending = new List<Task> { waitTask, stdout, stderr };
                 while (pending.Count > 0)
@@ -128,6 +134,7 @@ internal static class BoundedProcess
         string commandName,
         StreamReader reader,
         int maxOutputChars,
+        bool isStdout,
         Action<int>? onOutputLimitExceeded,
         CancellationToken ct)
     {
@@ -142,8 +149,16 @@ internal static class BoundedProcess
             }
             if (result.Length + read > maxOutputChars)
             {
+                var remaining = maxOutputChars - result.Length;
+                if (remaining > 0)
+                {
+                    result.Append(buffer, 0, remaining);
+                }
                 onOutputLimitExceeded?.Invoke(maxOutputChars);
-                throw new IOException($"{commandName} produced more than {maxOutputChars} characters of output.");
+                throw new OutputLimitExceededException(
+                    $"{commandName} produced more than {maxOutputChars} characters of output.",
+                    isStdout,
+                    result.ToString());
             }
             result.Append(buffer, 0, read);
         }

@@ -4,7 +4,7 @@ using ContextGuru.Core.Projects;
 
 namespace ContextGuru.Infrastructure.Projects;
 
-/// <summary>Reads the current Git commit and optional branch for a project without modifying repository state.</summary>
+/// <summary>Reads the current Git commit, optional branch, and changed paths for a project without modifying repository state.</summary>
 public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = null) : IGitRevisionReader
 {
     static readonly string[] WindowsFileNames = ["git.exe"];
@@ -57,20 +57,20 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
         return new GitRevision(commit, string.IsNullOrWhiteSpace(branch) ? null : branch, changedPaths);
     }
 
-    internal static GitChangedPaths? ParseStatus(string stdout)
+    internal static GitChangedPaths? ParseStatus(string stdout, bool allowIncompleteTail = false)
     {
         if (stdout.Length == 0)
         {
-            return new GitChangedPaths([]);
+            return allowIncompleteTail ? new GitChangedPaths([], Truncated: true) : new GitChangedPaths([]);
         }
-        if (stdout[^1] != '\0')
+        if (!allowIncompleteTail && stdout[^1] != '\0')
         {
             return null;
         }
 
         var tokens = stdout.Split('\0');
         var paths = new HashSet<string>(StringComparer.Ordinal);
-        // The last element after the trailing NUL is empty.
+        // The last element is empty after a trailing NUL, or an incomplete record when allowIncompleteTail is true.
         for (var i = 0; i < tokens.Length - 1; i++)
         {
             var entry = tokens[i];
@@ -79,24 +79,36 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
                 return null;
             }
             var path = entry[3..];
-            if (path.Length == 0 || HasLineBreak(path))
+            if (HasLineBreak(path))
             {
                 return null;
             }
-            paths.Add(path);
 
-            if (entry[0] is 'R' or 'C')
+            if (entry[0] is 'R' or 'C' || entry[1] is 'R' or 'C')
             {
                 i++;
-                if (i >= tokens.Length - 1 || tokens[i].Length == 0 || HasLineBreak(tokens[i]))
+                if (i >= tokens.Length - 1)
+                {
+                    if (allowIncompleteTail)
+                    {
+                        break;
+                    }
+                    return null;
+                }
+                if (tokens[i].Length == 0 || HasLineBreak(tokens[i]))
                 {
                     return null;
                 }
+                paths.Add(path);
                 paths.Add(tokens[i]);
+            }
+            else
+            {
+                paths.Add(path);
             }
         }
 
-        return new GitChangedPaths([.. paths.Order(StringComparer.Ordinal)]);
+        return new GitChangedPaths([.. paths.Order(StringComparer.Ordinal)], Truncated: allowIncompleteTail);
     }
 
     static bool HasLineBreak(string value) => value.Contains('\n') || value.Contains('\r');
@@ -123,7 +135,6 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
 
     GitChangedPaths? ReadChangedPaths(string gitPath, string workingDirectory, IReadOnlyDictionary<string, string> environment)
     {
-        var stdoutLimitExceeded = false;
         try
         {
             var output = BoundedProcess.Run(
@@ -135,13 +146,12 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
                 BuildArguments("status", "--porcelain=v1", "-z", "-uall"),
                 environment,
                 ClearedEnvironment,
-                Encoding.UTF8,
-                onStdoutLimitExceeded: _ => stdoutLimitExceeded = true);
+                Encoding.UTF8);
             return output.ExitCode == 0 ? ParseStatus(output.Stdout) : null;
         }
-        catch (IOException) when (stdoutLimitExceeded)
+        catch (OutputLimitExceededException e) when (e.IsStdout)
         {
-            return new GitChangedPaths([], Truncated: true);
+            return ParseStatus(e.PartialOutput, allowIncompleteTail: true);
         }
         catch (Exception e) when (e is Win32Exception or IOException or OperationCanceledException or InvalidOperationException)
         {
