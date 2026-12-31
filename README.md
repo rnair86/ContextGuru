@@ -39,6 +39,14 @@ contextguru uninstall --agent claude
 
 Both commands copy an existing agent configuration to `<file>.bak` (then `.bak.1`, `.bak.2`) before they change it. For Codex they run `codex mcp add` and `codex mcp remove`, which rewrite every `[mcp_servers.*]` table in `~/.codex/config.toml` and can drop comments and keys they do not know. The backup keeps the original. Grok Build is registered the same way through `grok mcp add`. Muse Code and OpenCode use their own CLI too (`muse mcp add`, `opencode mcp add --global`), and OpenCode uninstall edits its `opencode.json` because it has no remove command. OpenCode install and uninstall are refused when `opencode.jsonc` exists.
 
+## Detect installed agents
+
+```powershell
+contextguru agents --list
+```
+
+This read-only check prints one line per detected agent with the evidence. Claude Code (`claude`), Antigravity (`agy`), Codex, OpenCode, Grok Build and Muse Code are checked for their CLI on PATH first; when found, the line is `cli <path>`. Otherwise their configuration file is checked, as for Cursor: `config <path>`. Each agent is reported once. If evidence exists but cannot be read, the line reports `unknown` with the path and reason. With no evidence it prints nothing and exits 0.
+
 ## Commands
 
 | Action | Claude Code, Cursor and OpenCode | Codex |

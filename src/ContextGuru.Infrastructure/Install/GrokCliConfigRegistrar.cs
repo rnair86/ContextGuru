@@ -8,8 +8,7 @@ public sealed class GrokCliConfigRegistrar : IAgentConfigRegistrar
     const string ServerName = "contextguru";
     const string MissingServerMessage = $"No MCP server named '{ServerName}' in user or project config";
 
-    static readonly AgentCliSpec Cli = new("grok", "Grok Build CLI", ["grok.exe", "grok.cmd"], "GROK_HOME",
-        "Install the Grok Build CLI and add its bin folder to the PATH.");
+    static readonly AgentCliSpec Cli = AgentCliSpecs.Grok;
 
     // Test hook: the value searched for grok instead of the PATH environment variable.
     internal string? GrokSearchPath { get; init; }

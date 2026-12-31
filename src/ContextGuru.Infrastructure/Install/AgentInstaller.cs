@@ -27,6 +27,53 @@ public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRe
         }
     }
 
+    /// <summary>Detects supported agents installed locally without changing anything.</summary>
+    public IReadOnlyList<AgentDetection> DetectAgents(string? searchPath = null)
+    {
+        var path = searchPath ?? Environment.GetEnvironmentVariable("PATH");
+        var detections = new List<AgentDetection>();
+        foreach (var agent in AgentTargets.Names)
+        {
+            if (AgentCliSpecs.ForAgent(agent) is { } spec && AgentCli.TryFind(spec, path) is { } cliPath)
+            {
+                if (Probe(agent, AgentEvidenceKind.Cli, cliPath) is { } cli)
+                {
+                    detections.Add(cli);
+                    continue;
+                }
+            }
+
+            if (Probe(agent, AgentEvidenceKind.Config, AgentTargets.For(agent, baseFolder).ConfigPath) is { } config)
+            {
+                detections.Add(config);
+            }
+        }
+        return detections;
+    }
+
+    static AgentDetection? Probe(string agent, AgentEvidenceKind kind, string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                return new(agent, AgentEvidenceKind.Unknown, path, "path is a directory.");
+            }
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+            }
+            return new(agent, kind, path);
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new(agent, AgentEvidenceKind.Unknown, path, e.Message);
+        }
+    }
+
     /// <summary>Removes the marked command files and the "contextguru" server entry. Everything else stays.</summary>
     public void Uninstall(string agent)
     {

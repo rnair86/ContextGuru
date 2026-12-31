@@ -8,11 +8,20 @@ public static class Installer
     /// <summary>The agent part of the usage text, for example "claude|codex|cursor".</summary>
     public static string AgentChoices { get; } = string.Join('|', AgentTargets.Names);
 
-    static readonly string Usage = $"Usage: contextguru install|uninstall --agent {AgentChoices}";
+    static readonly string Usage = $"Usage: contextguru install|uninstall --agent {AgentChoices} | agents --list";
 
-    /// <summary>Runs "install|uninstall --agent &lt;agent&gt;". Returns 0 on success, 2 for bad arguments, 1 for a failure.</summary>
-    public static int Run(string[] args, string baseFolder, TextWriter output, TextWriter error)
+    /// <summary>Runs "install|uninstall --agent &lt;agent&gt;" or "agents --list". Returns 0 on success, 2 for bad arguments, 1 for a failure.</summary>
+    public static int Run(string[] args, string baseFolder, TextWriter output, TextWriter error, string? searchPath = null)
     {
+        if (args is ["agents", "--list"])
+        {
+            foreach (var detection in new AgentInstaller(baseFolder).DetectAgents(searchPath))
+            {
+                output.WriteLine(Format(detection));
+            }
+            return 0;
+        }
+
         if (args is not [("install" or "uninstall") and var verb, "--agent", var agent] || !AgentTargets.Names.Contains(agent))
         {
             error.WriteLine(Usage);
@@ -40,4 +49,14 @@ public static class Installer
             return 1;
         }
     }
+
+    static string Format(AgentDetection detection) => detection.Kind switch
+    {
+        AgentEvidenceKind.Cli => $"{detection.Agent}: cli {detection.Path}",
+        AgentEvidenceKind.Config => $"{detection.Agent}: config {detection.Path}",
+        AgentEvidenceKind.Unknown => $"{detection.Agent}: unknown {detection.Path}: {OneLine(detection.Reason)}",
+        _ => throw new ArgumentOutOfRangeException(nameof(detection), detection.Kind, null),
+    };
+
+    static string OneLine(string? reason) => (reason ?? "").ReplaceLineEndings(" ").Trim();
 }

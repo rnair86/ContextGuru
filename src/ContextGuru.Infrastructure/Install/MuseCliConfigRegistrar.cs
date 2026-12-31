@@ -11,7 +11,7 @@ public sealed class MuseCliConfigRegistrar : IAgentConfigRegistrar
 {
     const string ServerName = "contextguru";
 
-    static readonly AgentCliSpec Cli = new("muse", "Muse Code CLI", ["muse.exe", "muse.cmd"], "XDG_CONFIG_HOME");
+    static readonly AgentCliSpec Cli = AgentCliSpecs.Muse;
 
     // Test hook: the value searched for muse instead of the PATH environment variable.
     internal string? MuseSearchPath { get; init; }
