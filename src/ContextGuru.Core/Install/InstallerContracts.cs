@@ -31,3 +31,6 @@ public sealed record AgentInstallPreview(
     string? ConfigPath,
     IReadOnlyList<string> CommandPaths,
     string? Warning = null);
+
+/// <summary>Outcome of attempting to install ContextGuru for one detected agent.</summary>
+public sealed record AgentInstallResult(string Agent, bool Succeeded, string? Error = null);

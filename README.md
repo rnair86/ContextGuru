@@ -33,12 +33,15 @@ The agent is `claude`, `codex`, `cursor`, `antigravity`, `opencode`, `grok` or `
 ```powershell
 contextguru install --agent claude
 contextguru install --all --dry-run
+contextguru install --all
 contextguru uninstall --agent claude
 ```
 
 `install` adds the MCP server entry and the four command files. Run it again after upgrading the tool. `uninstall` removes the `contextguru` server entry (whoever wrote it) and the marked command files, and leaves the database.
 
 `install --all --dry-run` is read-only. It detects supported agents using the same checks as `agents --list` and prints each target's config path, command paths, backup policy (`.bak`, `.bak.1`, `.bak.2`), and the Codex rewrite warning without changing files or running agent CLIs. With no detected agents it prints `No detected agents.` and exits 0. Passing `--agent` with `--all --dry-run` prints usage and exits 2.
+
+`install --all` installs ContextGuru for every detected agent (skipping `unknown` evidence) using the same per-agent installer and backup behavior. If one target fails, it prints the failing target error to stderr, continues with the remaining targets, and exits 1. With no detected agents it prints `No detected agents.` and exits 0. Passing `--agent` with `--all` prints usage and exits 2.
 
 Both commands copy an existing agent configuration to `<file>.bak` (then `.bak.1`, `.bak.2`) before they change it. For Codex they run `codex mcp add` and `codex mcp remove`, which rewrite every `[mcp_servers.*]` table in `~/.codex/config.toml` and can drop comments and keys they do not know. The backup keeps the original. Grok Build is registered the same way through `grok mcp add`. Muse Code and OpenCode use their own CLI too (`muse mcp add`, `opencode mcp add --global`), and OpenCode uninstall edits its `opencode.json` because it has no remove command. OpenCode install and uninstall are refused when `opencode.jsonc` exists.
 

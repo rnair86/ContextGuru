@@ -27,6 +27,30 @@ public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRe
         }
     }
 
+    /// <summary>Installs ContextGuru for every locally detected agent from <see cref="PreviewAgents"/>, continuing past failures and returning one result per attempted target.</summary>
+    public IReadOnlyList<AgentInstallResult> InstallAll(string? searchPath = null)
+    {
+        var results = new List<AgentInstallResult>();
+        foreach (var preview in PreviewAgents(searchPath))
+        {
+            if (!preview.Detection.IsDetected)
+            {
+                continue;
+            }
+
+            try
+            {
+                Install(preview.Detection.Agent);
+                results.Add(new(preview.Detection.Agent, true));
+            }
+            catch (Exception e) when (e is InstallerException or IOException or UnauthorizedAccessException)
+            {
+                results.Add(new(preview.Detection.Agent, false, e.Message));
+            }
+        }
+        return results;
+    }
+
     /// <summary>Detects supported agents installed locally and returns the paths and risks an install would touch, without changing anything or running agent CLIs.</summary>
     public IReadOnlyList<AgentInstallPreview> PreviewAgents(string? searchPath = null)
     {

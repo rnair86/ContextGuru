@@ -8,11 +8,11 @@ public static class Installer
     /// <summary>The agent part of the usage text, for example "claude|codex|cursor".</summary>
     public static string AgentChoices { get; } = string.Join('|', AgentTargets.Names);
 
-    static readonly string Usage = $"Usage: contextguru install|uninstall --agent {AgentChoices} | install --all --dry-run | agents --list";
+    static readonly string Usage = $"Usage: contextguru install|uninstall --agent {AgentChoices} | install --all [--dry-run] | agents --list";
 
     const string BackupPolicy = "existing config and unmarked command files are copied to .bak, then .bak.1, .bak.2";
 
-    /// <summary>Runs "install|uninstall --agent &lt;agent&gt;", "install --all --dry-run", or "agents --list". Returns 0 on success, 2 for bad arguments, 1 for a failure.</summary>
+    /// <summary>Runs "install|uninstall --agent &lt;agent&gt;", "install --all [--dry-run]", or "agents --list". Returns 0 on success, 2 for bad arguments, 1 for a failure.</summary>
     public static int Run(string[] args, string baseFolder, TextWriter output, TextWriter error, string? searchPath = null)
     {
         if (args is ["agents", "--list"])
@@ -38,6 +38,31 @@ public static class Installer
                 WritePreview(output, preview);
             }
             return 0;
+        }
+
+        if (args is ["install", "--all"])
+        {
+            var results = new AgentInstaller(baseFolder).InstallAll(searchPath);
+            if (results.Count == 0)
+            {
+                output.WriteLine("No detected agents.");
+                return 0;
+            }
+
+            var failed = false;
+            foreach (var result in results)
+            {
+                if (result.Succeeded)
+                {
+                    output.WriteLine($"Installed ContextGuru for {result.Agent}.");
+                }
+                else
+                {
+                    error.WriteLine($"Error installing ContextGuru for {result.Agent}: {OneLine(result.Error)}");
+                    failed = true;
+                }
+            }
+            return failed ? 1 : 0;
         }
 
         if (args is not [("install" or "uninstall") and var verb, "--agent", var agent] || !AgentTargets.Names.Contains(agent))
