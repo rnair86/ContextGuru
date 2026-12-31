@@ -11,3 +11,16 @@ public interface IAgentConfigRegistrar
     void Register(AgentTarget target);
     void Unregister(AgentTarget target);
 }
+
+public enum AgentEvidenceKind
+{
+    Cli,
+    Config,
+    Unknown,
+}
+
+/// <summary>One local detection result: the agent and the evidence found, or why the evidence could not be read.</summary>
+public sealed record AgentDetection(string Agent, AgentEvidenceKind Kind, string? Path, string? Reason = null)
+{
+    public bool IsDetected => Kind is AgentEvidenceKind.Cli or AgentEvidenceKind.Config;
+}

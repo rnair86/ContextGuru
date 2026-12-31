@@ -10,7 +10,7 @@ public sealed class CodexCliConfigRegistrar : IAgentConfigRegistrar
     const string ServerName = "contextguru";
 
     // npm installs a .cmd, the standalone installer an .exe.
-    static readonly AgentCliSpec Cli = new("codex", "Codex CLI", ["codex.exe", "codex.cmd"], "CODEX_HOME");
+    static readonly AgentCliSpec Cli = AgentCliSpecs.Codex;
 
     // Test hook: the value searched for codex instead of the PATH environment variable.
     internal string? CodexSearchPath { get; init; }

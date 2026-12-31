@@ -51,6 +51,14 @@ public class InstallerTests
         return (code, output.ToString(), error.ToString());
     }
 
+    static (int Code, string Output, string Error) RunAgents(TempDir dir, string searchPath, params string[] extraArgs)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var code = Installer.Run(["agents", "--list", .. extraArgs], dir.Path, output, error, searchPath);
+        return (code, output.ToString(), error.ToString());
+    }
+
     [Theory]
     [InlineData("claude")]
     [InlineData("cursor")]
@@ -1163,7 +1171,57 @@ public class InstallerTests
         var (code, _, error) = RunInstaller(dir, "install", "--agent", "nope");
 
         Assert.Equal(2, code);
-        Assert.Equal("Usage: contextguru install|uninstall --agent claude|codex|cursor|antigravity|opencode|grok|muse", error.Trim());
+        Assert.Equal("Usage: contextguru install|uninstall --agent claude|codex|cursor|antigravity|opencode|grok|muse | agents --list", error.Trim());
+    }
+
+    [Fact]
+    public void Agents_List_EmptyHomeAndPath_ReturnsNoMatches_Repeatable()
+    {
+        using var dir = new TempDir();
+
+        var first = RunAgents(dir, "");
+        var before = Files(dir).Order().ToArray();
+        var second = RunAgents(dir, "");
+
+        Assert.Equal((0, "", ""), first);
+        Assert.Equal(first, second);
+        Assert.Equal(before, Files(dir).Order().ToArray());
+    }
+
+    [Fact]
+    public void Agents_List_RepresentativeFixture_ReportsEachSupportedAgentOnceWithEvidence()
+    {
+        using var dir = new TempDir();
+        using var stub = new TempDir();
+        var targets = AgentTargets.Names.ToDictionary(a => a, a => Target(a, dir));
+        // Every agent has config evidence; CLI-backed agents also have a CLI stub, and must still appear once.
+        foreach (var target in targets.Values)
+        {
+            Write(target.ConfigPath, "{}");
+        }
+        var cliNames = OperatingSystem.IsWindows() ? new[] { "codex.cmd", "opencode.cmd", "grok.cmd", "muse.cmd" } : ["codex", "opencode", "grok", "muse"];
+        foreach (var name in cliNames)
+        {
+            File.WriteAllText(Path.Combine(stub.Path, name), "");
+        }
+
+        var (code, output, error) = RunAgents(dir, stub.Path);
+
+        Assert.Equal(0, code);
+        Assert.Equal("", error);
+        var lines = output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(AgentTargets.Names.Count, lines.Length);
+        var byAgent = lines.ToDictionary(l => l.Split(':')[0]);
+        Assert.Equal(AgentTargets.Names.Order(), byAgent.Keys.Order());
+        Assert.Equal($"claude: config {targets["claude"].ConfigPath}", byAgent["claude"]);
+        Assert.Equal($"cursor: config {targets["cursor"].ConfigPath}", byAgent["cursor"]);
+        Assert.Equal($"antigravity: config {targets["antigravity"].ConfigPath}", byAgent["antigravity"]);
+        foreach (var (agent, stubName) in new[] { ("codex", "codex"), ("opencode", "opencode"), ("grok", "grok"), ("muse", "muse") })
+        {
+            var path = Path.Combine(stub.Path, OperatingSystem.IsWindows() ? stubName + ".cmd" : stubName);
+            Assert.Equal($"{agent}: cli {path}", byAgent[agent]);
+        }
+        Assert.Equal(byAgent.Count, AgentTargets.Names.Distinct().Count());
     }
 
     [Fact]

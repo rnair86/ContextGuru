@@ -10,7 +10,7 @@ public sealed class OpenCodeConfigRegistrar : IAgentConfigRegistrar
 {
     const string ServerName = "contextguru";
 
-    static readonly AgentCliSpec Cli = new("opencode", "OpenCode CLI", ["opencode.exe", "opencode.cmd"], "XDG_CONFIG_HOME");
+    static readonly AgentCliSpec Cli = AgentCliSpecs.OpenCode;
 
     // Test hook: the value searched for opencode instead of the PATH environment variable.
     internal string? OpenCodeSearchPath { get; init; }

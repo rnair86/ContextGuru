@@ -17,14 +17,14 @@ if (args is ["--doctor"])
     return Doctor.Run(doctorDbPath, Directory.GetCurrentDirectory(), Console.Out);
 }
 
-if (args is ["install" or "uninstall", ..])
+if (args is ["install" or "uninstall" or "agents", ..])
 {
     return Installer.Run(args, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Console.Out, Console.Error);
 }
 
 if (args.Length > 0)
 {
-    Console.Error.WriteLine($"Usage: contextguru [--doctor | install|uninstall --agent {Installer.AgentChoices}]");
+    Console.Error.WriteLine($"Usage: contextguru [--doctor | install|uninstall --agent {Installer.AgentChoices} | agents --list]");
     return 2;
 }
 

@@ -8,11 +8,35 @@ namespace ContextGuru.Infrastructure.Install;
 /// <summary>How to find and run one agent CLI: its command name, product name, Windows file names and home-folder variable.</summary>
 internal sealed record AgentCliSpec(string Command, string DisplayName, IReadOnlyList<string> WindowsFileNames, string HomeVariable, string? InstallHint = null);
 
+/// <summary>The CLI specifications for the agents that are driven through their own CLI.</summary>
+internal static class AgentCliSpecs
+{
+    internal static readonly AgentCliSpec Codex = new("codex", "Codex CLI", ["codex.exe", "codex.cmd"], "CODEX_HOME");
+    internal static readonly AgentCliSpec OpenCode = new("opencode", "OpenCode CLI", ["opencode.exe", "opencode.cmd"], "XDG_CONFIG_HOME");
+    internal static readonly AgentCliSpec Grok = new("grok", "Grok Build CLI", ["grok.exe", "grok.cmd"], "GROK_HOME",
+        "Install the Grok Build CLI and add its bin folder to the PATH.");
+    internal static readonly AgentCliSpec Muse = new("muse", "Muse Code CLI", ["muse.exe", "muse.cmd"], "XDG_CONFIG_HOME");
+
+    internal static AgentCliSpec? ForAgent(string agent) => agent switch
+    {
+        "codex" => Codex,
+        "opencode" => OpenCode,
+        "grok" => Grok,
+        "muse" => Muse,
+        _ => null,
+    };
+}
+
 /// <summary>Process helpers shared by the registrars that drive an agent's own CLI.</summary>
 internal static class AgentCli
 {
     /// <summary>Finds the CLI by hand in the fully qualified PATH entries, so one in the current folder is never run.</summary>
-    internal static string Find(AgentCliSpec spec, string? searchPath)
+    internal static string Find(AgentCliSpec spec, string? searchPath) =>
+        TryFind(spec, searchPath) ?? throw new InstallerException(spec.InstallHint is { } hint
+            ? $"Could not find {spec.Command} on the PATH. {hint}"
+            : $"Could not find {spec.Command} on the PATH. Install the {spec.DisplayName} and try again.");
+
+    internal static string? TryFind(AgentCliSpec spec, string? searchPath)
     {
         IReadOnlyList<string> names = OperatingSystem.IsWindows() ? spec.WindowsFileNames : [spec.Command];
         var folders = (searchPath ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -27,9 +51,7 @@ internal static class AgentCli
                 }
             }
         }
-        throw new InstallerException(spec.InstallHint is { } hint
-            ? $"Could not find {spec.Command} on the PATH. {hint}"
-            : $"Could not find {spec.Command} on the PATH. Install the {spec.DisplayName} and try again.");
+        return null;
     }
 
     static readonly TimeSpan ProcessTimeout = TimeSpan.FromSeconds(30);
