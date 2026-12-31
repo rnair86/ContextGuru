@@ -27,6 +27,28 @@ public sealed class AgentInstaller(string baseFolder, IEnumerable<IAgentConfigRe
         }
     }
 
+    /// <summary>Detects supported agents installed locally and returns the paths and risks an install would touch, without changing anything or running agent CLIs.</summary>
+    public IReadOnlyList<AgentInstallPreview> PreviewAgents(string? searchPath = null)
+    {
+        var previews = new List<AgentInstallPreview>();
+        foreach (var detection in DetectAgents(searchPath))
+        {
+            if (!detection.IsDetected)
+            {
+                previews.Add(new(detection, null, []));
+                continue;
+            }
+
+            var target = AgentTargets.For(detection.Agent, baseFolder);
+            var commandPaths = AgentTargets.CommandNames.Select(target.GetCommandPath).ToArray();
+            var warning = detection.Agent == "codex"
+                ? "codex mcp add rewrites every [mcp_servers.*] table in config.toml and can drop comments or unknown keys."
+                : null;
+            previews.Add(new(detection, target.ConfigPath, commandPaths, warning));
+        }
+        return previews;
+    }
+
     /// <summary>Detects supported agents installed locally without changing anything.</summary>
     public IReadOnlyList<AgentDetection> DetectAgents(string? searchPath = null)
     {

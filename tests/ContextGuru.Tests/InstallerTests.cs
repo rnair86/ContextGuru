@@ -59,6 +59,14 @@ public class InstallerTests
         return (code, output.ToString(), error.ToString());
     }
 
+    static (int Code, string Output, string Error) RunPreview(TempDir dir, string searchPath, params string[] args)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var code = Installer.Run(args, dir.Path, output, error, searchPath);
+        return (code, output.ToString(), error.ToString());
+    }
+
     [Theory]
     [InlineData("claude")]
     [InlineData("cursor")]
@@ -1176,7 +1184,7 @@ public class InstallerTests
         var (code, _, error) = RunInstaller(dir, "install", "--agent", "nope");
 
         Assert.Equal(2, code);
-        Assert.Equal("Usage: contextguru install|uninstall --agent claude|codex|cursor|antigravity|opencode|grok|muse | agents --list", error.Trim());
+        Assert.Equal("Usage: contextguru install|uninstall --agent claude|codex|cursor|antigravity|opencode|grok|muse | install --all --dry-run | agents --list", error.Trim());
     }
 
     [Fact]
@@ -1191,6 +1199,107 @@ public class InstallerTests
         Assert.Equal((0, "", ""), first);
         Assert.Equal(first, second);
         Assert.Equal(before, Files(dir).Order().ToArray());
+    }
+
+    [Fact]
+    public void Install_AllDryRun_RepresentativeFixture_NamesEveryAffectedPathBackupPolicyAndCodexWarning()
+    {
+        using var dir = new TempDir();
+        using var stub = new TempDir();
+        var sentinel = Path.Combine(stub.Path, "cli-ran.txt");
+        var targets = AgentTargets.Names.ToDictionary(a => a, a => Target(a, dir));
+        foreach (var target in targets.Values)
+        {
+            Write(target.ConfigPath, "{}");
+        }
+        var cliScript = OperatingSystem.IsWindows()
+            ? $"@echo off\r\necho ran > \"{sentinel}\"\r\nexit /b 1\r\n"
+            : $"#!/bin/sh\necho ran > \"{sentinel}\"\nexit 1\n";
+        foreach (var name in new[] { "codex", "opencode", "grok", "muse" })
+        {
+            var stubPath = Path.Combine(stub.Path, OperatingSystem.IsWindows() ? name + ".cmd" : name);
+            File.WriteAllText(stubPath, cliScript);
+        }
+        AgeFiles(dir);
+        var before = Files(dir).Order().ToArray();
+
+        var (code, output, error) = RunPreview(dir, stub.Path, "install", "--all", "--dry-run");
+
+        Assert.Equal(0, code);
+        Assert.Equal("", error);
+        Assert.False(File.Exists(sentinel));
+        Assert.Equal(before, Files(dir).Order().ToArray());
+        foreach (var file in before)
+        {
+            Assert.Equal(Old, File.GetLastWriteTimeUtc(file));
+        }
+        foreach (var (agent, target) in targets)
+        {
+            Assert.Contains(agent, output);
+            Assert.Contains(target.ConfigPath, output);
+            foreach (var commandName in AgentTargets.CommandNames)
+            {
+                Assert.Contains(target.GetCommandPath(commandName), output);
+            }
+        }
+        Assert.Contains(".bak", output);
+        Assert.Contains(".bak.1", output);
+        Assert.Contains(".bak.2", output);
+        Assert.Contains("codex mcp add", output, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("[mcp_servers.*]", output);
+    }
+
+    [Theory]
+    [InlineData("install", "--all", "--dry-run", "--agent", "claude")]
+    [InlineData("install", "--agent", "claude", "--all", "--dry-run")]
+    [InlineData("install", "--all")]
+    [InlineData("install", "--dry-run")]
+    [InlineData("install", "--all", "--dry-run", "extra")]
+    public void Install_AllDryRun_ConflictingOrInvalidArgs_ReturnsUsageAndExit2(params string[] args)
+    {
+        using var dir = new TempDir();
+        using var stub = new TempDir();
+
+        var (code, output, error) = RunPreview(dir, stub.Path, args);
+
+        Assert.Equal(2, code);
+        Assert.Empty(output);
+        Assert.Contains("Usage: contextguru install|uninstall --agent", error);
+        Assert.Contains("install --all --dry-run", error);
+        Assert.Empty(Files(dir));
+    }
+
+    [Fact]
+    public void Install_AllDryRun_UnknownEvidence_IsReportedAsSkippedWithoutWritePaths()
+    {
+        using var dir = new TempDir();
+        using var empty = new TempDir();
+        var target = Target("claude", dir);
+        Directory.CreateDirectory(target.ConfigPath);
+
+        var (code, output, error) = RunPreview(dir, empty.Path, "install", "--all", "--dry-run");
+
+        Assert.Equal(0, code);
+        Assert.Equal("", error);
+        Assert.Contains($"claude: skipped (unknown {target.ConfigPath}:", output);
+        Assert.DoesNotContain("  config:", output);
+        Assert.DoesNotContain("  command:", output);
+    }
+
+    [Fact]
+    public void Install_AllDryRun_NoMatches_LeavesHomeDirectoryUnchangedAndRepeatable()
+    {
+        using var dir = new TempDir();
+
+        var first = RunPreview(dir, "", "install", "--all", "--dry-run");
+        var second = RunPreview(dir, "", "install", "--all", "--dry-run");
+
+        Assert.Equal(0, first.Code);
+        Assert.Equal("", first.Error);
+        Assert.Contains("No detected agents", first.Output);
+        Assert.Equal(first, second);
+        Assert.Empty(Files(dir));
+        Assert.Empty(Directory.GetDirectories(dir.Path));
     }
 
     [Fact]
@@ -1442,7 +1551,7 @@ public class InstallerTests
 
         Assert.Equal(2, result.ExitCode);
         Assert.Empty(result.Stdout);
-        Assert.Contains("install|uninstall --agent claude|codex|cursor|antigravity|opencode|grok|muse | agents --list", result.Stderr);
+        Assert.Contains("install|uninstall --agent claude|codex|cursor|antigravity|opencode|grok|muse | install --all --dry-run | agents --list", result.Stderr);
     }
 
     [Fact]
