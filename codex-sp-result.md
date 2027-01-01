@@ -1,0 +1,3 @@
+SP1 [Required][regression] src/ContextGuru.Core/Operations/ContextOperations.cs:16: Retrieval instructions never tell the agent to display suggestions. Why: The command delegates presentation to `agent_instructions`, so users can receive only the original summary despite suggestions being returned. Fix: Explicitly instruct agents to show nonempty suggestions in ranked order alongside the summary, update the design text, and test that instruction. Spec: "Display suggestions in the retrieval summary without changing the returned record."
+
+**Declined to judge**: None.

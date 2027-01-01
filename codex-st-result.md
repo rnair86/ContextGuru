@@ -1,0 +1,5 @@
+ST1 [Optional][regression] src/ContextGuru.Core/Operations/ContextOperations.cs:107: Possible misplaced persistence logic. `BuildSuggestions` performs a separate `store.Get` for every other handoff. Why: The store opens a fresh connection per call, making retrieval scale poorly with project history. Fix: Add a bulk store read that returns suggestion candidates in project order and keep ranking in `ContextOperations`.
+
+ST2 [Optional][regression] src/ContextGuru.Core/Projects/IGitRevisionReader.cs:16: Possible silent fallback. The default `ReadBranch` implementation performs the full revision read despite its branch-only contract. Why: Future implementations can inadvertently run an expensive status scan during retrieval. Fix: Make `ReadBranch` abstract and implement it explicitly in the test fake.
+
+**Declined to judge**: src/ContextGuru.Core/Operations/ContextOperations.cs:107, concurrent overwrites can combine stale suggestion metadata with a newer branch, CS.
