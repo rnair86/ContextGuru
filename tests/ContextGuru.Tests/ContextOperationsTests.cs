@@ -138,6 +138,7 @@ public partial class ContextOperationsTests
         Assert.NotNull(firstFound);
         Assert.NotNull(secondFound);
         Assert.Equal(ContextOperations.AgentInstructions, firstFound.AgentInstructions);
+        Assert.Contains("show them to the user after the summary", firstFound.AgentInstructions, StringComparison.Ordinal);
 
         var firstMatch = HandoffEnvelopeRegex().Match(firstFound.WrappedBody);
         var secondMatch = HandoffEnvelopeRegex().Match(secondFound.WrappedBody);
@@ -444,6 +445,8 @@ public partial class ContextOperationsTests
     sealed class FakeGitRevisionReader(GitRevision? revision) : IGitRevisionReader
     {
         public GitRevision? Read(string projectPath) => revision;
+
+        public string? ReadBranch(string projectPath) => revision?.Branch;
     }
 
     [GeneratedRegex(@"^<<<HANDOFF (?<id>[0-9a-f]{8}) BEGIN>>>\n(?<body>[\s\S]*)\n<<<HANDOFF (?<endId>[0-9a-f]{8}) END>>>$")]
@@ -515,6 +518,9 @@ public partial class ContextOperationsTests
             ThrowOnCall is not null
                 ? throw ThrowOnCall
                 : [.. Ordered().Select(r => new ContextListItem(r.Name, r.Summary, r.UpdatedAt, r.SourceAgent))];
+
+        public IReadOnlyList<ContextRecord> ListWithBodies(ProjectInfo project) =>
+            ThrowOnCall is not null ? throw ThrowOnCall : Ordered();
 
         // Newest first, later-seeded first on ties, matching the real store's updated_at DESC, id DESC order.
         List<ContextRecord> Ordered() =>

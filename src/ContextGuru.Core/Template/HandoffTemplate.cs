@@ -237,12 +237,12 @@ public static partial class HandoffTemplate
 
         foreach (var rawLine in sectionLines)
         {
-            var line = rawLine.Trim();
-            if (!line.StartsWith(BranchLinePrefix, StringComparison.Ordinal))
+            // The stored branch line starts at column zero. Matching the untrimmed line stops an indented changed-path entry such as "  - Branch: main" from impersonating branch metadata.
+            if (!rawLine.StartsWith(BranchLinePrefix, StringComparison.Ordinal))
             {
                 continue;
             }
-            var branch = line[BranchLinePrefix.Length..].Trim();
+            var branch = rawLine[BranchLinePrefix.Length..].Trim();
             return branch.Length > 0 ? branch : null;
         }
         return null;

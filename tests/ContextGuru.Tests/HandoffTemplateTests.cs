@@ -25,6 +25,10 @@ public class HandoffTemplateTests
         Assert.Null(HandoffTemplate.GitRevisionBranch(Valid));
 
     [Fact]
+    public void GitRevisionBranch_WhenChangedPathImpersonatesBranchLine_ReturnsNull() =>
+        Assert.Null(HandoffTemplate.GitRevisionBranch(Valid + HandoffTemplate.FormatGitRevision(new string('a', 40), null, new GitChangedPaths(["Branch: main"]))));
+
+    [Fact]
     public void Validate_MissingDecisions_NamesIt()
     {
         var e = Assert.Single(HandoffTemplate.Validate("s", Valid.Replace("## Decisions\nX\n", "")));

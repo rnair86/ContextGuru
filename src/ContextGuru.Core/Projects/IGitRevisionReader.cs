@@ -12,6 +12,6 @@ public interface IGitRevisionReader
 {
     GitRevision? Read(string projectPath);
 
-    /// <summary>Reads only the current branch name, or null when unavailable (no repository, detached HEAD, or read failure). Implementations should avoid work the full revision read needs, such as the changed-paths status scan.</summary>
-    string? ReadBranch(string projectPath) => Read(projectPath)?.Branch;
+    /// <summary>Reads only the current branch name, or null when unavailable (no repository, detached HEAD, or read failure). Implementations must not do the full revision read's extra work, such as the changed-paths status scan.</summary>
+    string? ReadBranch(string projectPath);
 }

@@ -120,6 +120,20 @@ public sealed class SqliteContextStore(string dbPath, TimeProvider time) : ICont
             return (IReadOnlyList<ContextListItem>)items;
         });
 
+    public IReadOnlyList<ContextRecord> ListWithBodies(ProjectInfo project) =>
+        ExecuteRead(c =>
+        {
+            using var cmd = new SqliteCommand($"SELECT {RecordColumns} FROM contexts WHERE project_key = @key ORDER BY updated_at DESC, id DESC", c);
+            cmd.Parameters.AddWithValue("@key", project.Key);
+            using var r = cmd.ExecuteReader();
+            var records = new List<ContextRecord>();
+            while (r.Read())
+            {
+                records.Add(new ContextRecord(r.GetString(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), Parse(r.GetString(4)), Parse(r.GetString(5))));
+            }
+            return (IReadOnlyList<ContextRecord>)records;
+        });
+
     public ContextRecord? Remove(ProjectInfo project, string name) =>
         ExecuteWrite((c, tx) =>
         {

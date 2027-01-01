@@ -14,6 +14,9 @@ public interface IContextStore
     /// <summary>Metadata only, newest first.</summary>
     IReadOnlyList<ContextListItem> List(ProjectInfo project);
 
+    /// <summary>Full records including bodies, newest first, read in one query so a caller sees one consistent snapshot.</summary>
+    IReadOnlyList<ContextRecord> ListWithBodies(ProjectInfo project);
+
     /// <summary>Returns the deleted record, or null if there was none.</summary>
     ContextRecord? Remove(ProjectInfo project, string name);
 }

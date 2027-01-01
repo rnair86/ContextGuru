@@ -252,6 +252,20 @@ public sealed class SqliteContextStoreTests : IDisposable
     }
 
     [Fact]
+    public void ListWithBodies_NewestFirst_WithBodies()
+    {
+        time.Now = T0;
+        store.Save(P, "first", "s1", Body, "claude");
+        time.Now = T0.AddMinutes(1);
+        store.Save(P, "second", "s2", Body + "2", null);
+        var list = store.ListWithBodies(P);
+        Assert.Equal(["second", "first"], list.Select(i => i.Name));
+        Assert.Equal(Body + "2", list[0].Body);
+        Assert.Equal("s1", list[1].Summary);
+        Assert.Empty(store.ListWithBodies(Q));
+    }
+
+    [Fact]
     public void Remove_ReturnsRecordThenNull()
     {
         store.Save(P, "auth", "s", Body, "claude");
