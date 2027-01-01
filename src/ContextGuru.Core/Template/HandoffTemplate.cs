@@ -16,6 +16,7 @@ public static partial class HandoffTemplate
     const string PathEntryPrefix = "\n  - ";
     const string TruncatedPathsLine = "\n  - ... (truncated)";
     const string BranchLinePrefix = "- Branch:";
+    const string CommitLinePrefix = "- Commit:";
 
     static readonly string[] Required = ["Goal", "Done", "Decisions", "Open tasks", "Next steps"];
     const string RequiredList = "Goal, Done, Decisions, Open tasks, Next steps";
@@ -177,7 +178,7 @@ public static partial class HandoffTemplate
     public static string FormatGitRevision(string commit, string? branch, GitChangedPaths? changedPaths = null, int? maxLength = null)
     {
         var builder = new StringBuilder();
-        builder.Append("## ").Append(GitRevisionHeading).Append("\n- Commit: ").Append(commit);
+        builder.Append("## ").Append(GitRevisionHeading).Append('\n').Append(CommitLinePrefix).Append(' ').Append(commit);
         if (branch is not null)
         {
             builder.Append('\n').Append(BranchLinePrefix).Append(' ').Append(branch);
@@ -227,7 +228,12 @@ public static partial class HandoffTemplate
     }
 
     /// <summary>Returns the branch recorded in the server-derived Git revision section, or null when there is none (legacy record, detached HEAD, or no such section).</summary>
-    public static string? GitRevisionBranch(string body)
+    public static string? GitRevisionBranch(string body) => GitRevisionEntry(body, BranchLinePrefix);
+
+    /// <summary>Returns the commit recorded in the server-derived Git revision section, or null when there is none (legacy record or no such section).</summary>
+    public static string? GitRevisionCommit(string body) => GitRevisionEntry(body, CommitLinePrefix);
+
+    static string? GitRevisionEntry(string body, string prefix)
     {
         var sectionLines = SectionLines(body, GitRevisionHeading);
         if (sectionLines is null)
@@ -237,13 +243,13 @@ public static partial class HandoffTemplate
 
         foreach (var rawLine in sectionLines)
         {
-            // The stored branch line starts at column zero. Matching the untrimmed line stops an indented changed-path entry such as "  - Branch: main" from impersonating branch metadata.
-            if (!rawLine.StartsWith(BranchLinePrefix, StringComparison.Ordinal))
+            // Stored entry lines start at column zero. Matching the untrimmed line stops an indented changed-path entry such as "  - Branch: main" from impersonating branch metadata.
+            if (!rawLine.StartsWith(prefix, StringComparison.Ordinal))
             {
                 continue;
             }
-            var branch = rawLine[BranchLinePrefix.Length..].Trim();
-            return branch.Length > 0 ? branch : null;
+            var value = rawLine[prefix.Length..].Trim();
+            return value.Length > 0 ? value : null;
         }
         return null;
     }

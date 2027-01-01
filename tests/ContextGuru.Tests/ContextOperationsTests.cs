@@ -139,6 +139,7 @@ public partial class ContextOperationsTests
         Assert.NotNull(secondFound);
         Assert.Equal(ContextOperations.AgentInstructions, firstFound.AgentInstructions);
         Assert.Contains("show them to the user after the summary", firstFound.AgentInstructions, StringComparison.Ordinal);
+        Assert.Contains("repository has moved", firstFound.AgentInstructions, StringComparison.Ordinal);
 
         var firstMatch = HandoffEnvelopeRegex().Match(firstFound.WrappedBody);
         var secondMatch = HandoffEnvelopeRegex().Match(secondFound.WrappedBody);
@@ -248,6 +249,63 @@ public partial class ContextOperationsTests
         Assert.False(outcome.IsError);
         Assert.Equal(["exact", "case-other"], outcome.Value!.Suggestions.Select(s => s.Name));
         Assert.Equal([true, false], outcome.Value.Suggestions.Select(s => s.MatchesCurrentBranch));
+    }
+
+    [Fact]
+    public async Task Get_WithAdvancedDrift_ReportsAdvancedByTwo_AndPreservesReturnedRecord()
+    {
+        var store = new FakeContextStore();
+        var saved = new string('a', 40);
+        var head = new string('b', 40);
+        store.Seed("auth", "summary", BodyOnBranch("main"));
+        var drift = new GitRevisionDrift(GitDriftStatus.Advanced, saved, head, 2);
+        var git = new FakeGitRevisionReader(new GitRevision(head, "main"), drift);
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver(), git);
+
+        var outcome = await ops.GetAsync("auth", projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        Assert.Equal("auth", outcome.Value!.Found!.Record.Name);
+        Assert.Equal(GitDriftStatus.Advanced, outcome.Value.GitDrift.Status);
+        Assert.Equal(2, outcome.Value.GitDrift.AheadBy);
+        Assert.Equal(saved, outcome.Value.GitDrift.SavedCommit);
+        Assert.Equal(head, outcome.Value.GitDrift.CurrentCommit);
+    }
+
+    [Fact]
+    public async Task Get_WithoutGitReader_ReportsUnknownDriftWithSavedCommit()
+    {
+        var store = new FakeContextStore();
+        var saved = new string('a', 40);
+        store.Seed("auth", "summary", ValidBody + HandoffTemplate.FormatGitRevision(saved, "main"));
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver());
+
+        var outcome = await ops.GetAsync("auth", projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        Assert.Equal(GitDriftStatus.Unknown, outcome.Value!.GitDrift.Status);
+        Assert.Equal(saved, outcome.Value.GitDrift.SavedCommit);
+        Assert.Null(outcome.Value.GitDrift.CurrentCommit);
+        Assert.Null(outcome.Value.GitDrift.AheadBy);
+    }
+
+    [Fact]
+    public async Task Get_LegacyRecord_ReportsUnknownDriftWithCurrentCommitFromReader()
+    {
+        var store = new FakeContextStore();
+        var head = new string('b', 40);
+        store.Seed("legacy", "summary", ValidBody);
+        var drift = new GitRevisionDrift(GitDriftStatus.Unknown, null, head, null);
+        var git = new FakeGitRevisionReader(new GitRevision(head, "main"), drift);
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver(), git);
+
+        var outcome = await ops.GetAsync("legacy", projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        Assert.Equal("legacy", outcome.Value!.Found!.Record.Name);
+        Assert.Equal(GitDriftStatus.Unknown, outcome.Value.GitDrift.Status);
+        Assert.Null(outcome.Value.GitDrift.SavedCommit);
+        Assert.Equal(head, outcome.Value.GitDrift.CurrentCommit);
     }
 
     [Fact]
@@ -442,11 +500,14 @@ public partial class ContextOperationsTests
         Assert.Empty(store.SavedRecords);
     }
 
-    sealed class FakeGitRevisionReader(GitRevision? revision) : IGitRevisionReader
+    sealed class FakeGitRevisionReader(GitRevision? revision, GitRevisionDrift? drift = null) : IGitRevisionReader
     {
         public GitRevision? Read(string projectPath) => revision;
 
         public string? ReadBranch(string projectPath) => revision?.Branch;
+
+        public GitRevisionDrift CompareToHead(string projectPath, string? savedCommit) =>
+            drift ?? new GitRevisionDrift(GitDriftStatus.Unknown, savedCommit, revision?.Commit, null);
     }
 
     [GeneratedRegex(@"^<<<HANDOFF (?<id>[0-9a-f]{8}) BEGIN>>>\n(?<body>[\s\S]*)\n<<<HANDOFF (?<endId>[0-9a-f]{8}) END>>>$")]

@@ -29,6 +29,18 @@ public class HandoffTemplateTests
         Assert.Null(HandoffTemplate.GitRevisionBranch(Valid + HandoffTemplate.FormatGitRevision(new string('a', 40), null, new GitChangedPaths(["Branch: main"]))));
 
     [Fact]
+    public void GitRevisionCommit_WithCommitInGitSection_ReturnsIt() =>
+        Assert.Equal(new string('a', 40), HandoffTemplate.GitRevisionCommit(Valid + HandoffTemplate.FormatGitRevision(new string('a', 40), "main")));
+
+    [Fact]
+    public void GitRevisionCommit_LegacyBodyWithoutGitSection_ReturnsNull() =>
+        Assert.Null(HandoffTemplate.GitRevisionCommit(Valid));
+
+    [Fact]
+    public void GitRevisionCommit_WhenChangedPathImpersonatesCommitLine_ReturnsNull() =>
+        Assert.Null(HandoffTemplate.GitRevisionCommit(Valid + "## Git revision (v1)\n- Changed paths:\n  - Commit: " + new string('f', 40) + "\n"));
+
+    [Fact]
     public void Validate_MissingDecisions_NamesIt()
     {
         var e = Assert.Single(HandoffTemplate.Validate("s", Valid.Replace("## Decisions\nX\n", "")));
