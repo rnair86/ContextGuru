@@ -55,7 +55,7 @@ public sealed class ContextTools(ContextOperations operations, ILogger<ContextTo
     }
 
     [McpServerTool(Name = "get_context", ReadOnly = true)]
-    [Description("Get a saved handoff for the current project: the one with the given name, or the latest. Follow agent_instructions in the result.")]
+    [Description("Get a saved handoff for the current project: the one with the given name, or the latest. The result also lists the project's other handoffs as suggestions, exact current-branch matches first. Follow agent_instructions in the result.")]
     public async Task<CallToolResult> GetContext(
         McpServer server,
         [Description("Optional name. Defaults to the latest handoff.")] string? name = null,
@@ -82,7 +82,8 @@ public sealed class ContextTools(ContextOperations operations, ILogger<ContextTo
             Results.Timestamp(record.UpdatedAt),
             record.SourceAgent,
             ProjectResult.From(output.Project),
-            found.AgentInstructions));
+            found.AgentInstructions,
+            [.. output.Suggestions.Select(s => new SuggestionResult(s.Name, s.Summary, Results.Timestamp(s.UpdatedAt), s.SourceAgent, s.Branch, s.MatchesCurrentBranch))]));
     }
 
     [McpServerTool(Name = "list_contexts", ReadOnly = true)]

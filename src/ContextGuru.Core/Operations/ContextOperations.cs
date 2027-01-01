@@ -84,14 +84,37 @@ public sealed class ContextOperations(
             var record = normalized is null ? store.GetLatest(project) : store.Get(project, normalized);
             if (record is null)
             {
-                return OperationOutcome<GetContextOutput>.Ok(new GetContextOutput(project, null));
+                return OperationOutcome<GetContextOutput>.Ok(new GetContextOutput(project, null, []));
             }
 
             // A new random id per response, so saved text cannot contain the real marker.
             var id = Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant();
             var wrapped = $"<<<HANDOFF {id} BEGIN>>>\n{record.Body}\n<<<HANDOFF {id} END>>>";
-            return OperationOutcome<GetContextOutput>.Ok(new GetContextOutput(project, new FoundContext(record, wrapped, AgentInstructions)));
+            return OperationOutcome<GetContextOutput>.Ok(new GetContextOutput(project, new FoundContext(record, wrapped, AgentInstructions), BuildSuggestions(project, record)));
         }, ct);
+
+    /// <summary>Ranks the project's other handoffs for display after a get: exact current-branch matches first, then the rest, each group in project order. When the current branch is unavailable the project order is kept.</summary>
+    List<SuggestedContext> BuildSuggestions(ProjectInfo project, ContextRecord returned)
+    {
+        var currentBranch = gitRevisionReader?.Read(project.Path)?.Branch;
+        List<SuggestedContext> suggestions = [];
+        foreach (var item in store.List(project))
+        {
+            if (item.Name == returned.Name)
+            {
+                continue;
+            }
+            var branch = store.Get(project, item.Name) is { } candidate ? HandoffTemplate.GitRevisionBranch(candidate.Body) : null;
+            var matches = !string.IsNullOrWhiteSpace(currentBranch) && string.Equals(branch, currentBranch, StringComparison.Ordinal);
+            suggestions.Add(new SuggestedContext(item.Name, item.Summary, item.UpdatedAt, item.SourceAgent, branch, matches));
+        }
+
+        if (string.IsNullOrWhiteSpace(currentBranch))
+        {
+            return suggestions;
+        }
+        return [.. suggestions.Where(s => s.MatchesCurrentBranch), .. suggestions.Where(s => !s.MatchesCurrentBranch)];
+    }
 
     public Task<OperationOutcome<ListContextsOutput>> ListAsync(
         string? projectPath = null,

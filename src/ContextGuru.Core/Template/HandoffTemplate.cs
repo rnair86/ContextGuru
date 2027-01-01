@@ -232,6 +232,31 @@ public static partial class HandoffTemplate
         return builder.ToString();
     }
 
+    /// <summary>Returns the branch recorded in the server-derived Git revision section, or null when there is none (legacy record, detached HEAD, or no such section).</summary>
+    public static string? GitRevisionBranch(string body)
+    {
+        var lines = SplitLines(body);
+        var headings = ParseHeadings(body);
+        var section = headings.FirstOrDefault(h => h.Text.Equals(GitRevisionHeading, StringComparison.OrdinalIgnoreCase));
+        if (section is null)
+        {
+            return null;
+        }
+
+        var end = headings.Where(h => h.Line > section.Line).Select(h => h.Line).DefaultIfEmpty(lines.Length).Min();
+        foreach (var rawLine in lines[(section.Line + 1)..end])
+        {
+            var line = rawLine.Trim();
+            if (!line.StartsWith("- Branch:", StringComparison.Ordinal))
+            {
+                continue;
+            }
+            var branch = line["- Branch:".Length..].Trim();
+            return branch.Length > 0 ? branch : null;
+        }
+        return null;
+    }
+
     static string[] SplitLines(string text) => text.Split(["\r\n", "\n", "\r"], StringSplitOptions.None);
 
     /// <summary>Returns the opening fence marker when the body ends inside an unclosed code fence, or null otherwise.</summary>
