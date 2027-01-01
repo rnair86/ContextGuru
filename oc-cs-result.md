@@ -1,0 +1,8 @@
+CS1 [Nit][regression] tests/ContextGuru.Tests/HandoffGitTests.cs:149: no Compare/Get test covers an invalid saved commit (non-hex, wrong length, or option-like such as a branch name), while the spec lists invalid as Unknown; deleting the IsFullCommitId guard at HandoffGit.cs:59 would keep the suite green and let a stored `- Commit: main` resolve as a ref and report a wrong status. Why: the guard protects a git-argument path fed by untrusted handoff text, and its removal or regression is invisible. Fix: add a Compare test (and ideally a Get test) with an invalid saved commit expecting Unknown, Null ahead_by, and the stored value echoed without being resolved.
+
+**Declined to judge**: None
+
+**Mutations for orchestrator**:
+- `src/ContextGuru.Infrastructure/Projects/HandoffGit.cs:78`: replace `CountCommits(gitPath, projectPath, environment, saved, head)` with `CountCommits(gitPath, projectPath, environment, head, saved)` (flips ahead_by count direction; expected caught by `Compare_TwoDescendantCommits_AdvancedByTwo` and `Get_AfterTwoMoreCommits_ReportsAdvancedByTwo`).
+- `src/ContextGuru.Infrastructure/Projects/HandoffGit.cs:99`: replace `? GitDriftStatus.Diverged : GitDriftStatus.Unknown` with `? GitDriftStatus.Unknown : GitDriftStatus.Diverged` (swaps diverged vs unknown split; expected caught by `Compare_DivergedBranches_Diverged` and `Get_WithNoCommonHistory_ReportsUnknownDrift`).
+- `src/ContextGuru.Core/Template/HandoffTemplate.cs:234`: replace `GitRevisionEntry(body, CommitLinePrefix)` with `GitRevisionEntry(body, BranchLinePrefix)` (breaks saved-commit extraction; expected caught by `GitRevisionCommit_WithCommitInGitSection_ReturnsIt` and `Get_AfterTwoMoreCommits_ReportsAdvancedByTwo`).
