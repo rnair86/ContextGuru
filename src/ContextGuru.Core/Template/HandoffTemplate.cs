@@ -233,6 +233,65 @@ public static partial class HandoffTemplate
     /// <summary>Returns the commit recorded in the server-derived Git revision section, or null when there is none (legacy record or no such section).</summary>
     public static string? GitRevisionCommit(string body) => GitRevisionEntry(body, CommitLinePrefix);
 
+    const string ChangedPathsLinePrefix = "- Changed paths:";
+    const string TruncatedEntryText = "... (truncated)";
+
+    /// <summary>Returns the changed paths recorded in the server-derived Git revision section, or null when missing or unknown (legacy record, no such section, or the unknown line).</summary>
+    public static GitChangedPaths? GitChangedPaths(string body)
+    {
+        var sectionLines = SectionLines(body, GitRevisionHeading);
+        if (sectionLines is null)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < sectionLines.Length; i++)
+        {
+            var rawLine = sectionLines[i];
+            // Column-zero guard mirrors GitRevisionEntry: an indented line must not impersonate metadata.
+            if (!rawLine.StartsWith(ChangedPathsLinePrefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+            var value = rawLine[ChangedPathsLinePrefix.Length..].Trim();
+            if (value.Equals("unknown", StringComparison.Ordinal))
+            {
+                return null;
+            }
+            if (value.Equals("none", StringComparison.Ordinal))
+            {
+                return new GitChangedPaths([]);
+            }
+            if (value.Length > 0)
+            {
+                return null;
+            }
+            List<string> paths = [];
+            var truncated = false;
+            for (var j = i + 1; j < sectionLines.Length; j++)
+            {
+                var entryLine = sectionLines[j];
+                if (!entryLine.StartsWith("  - ", StringComparison.Ordinal))
+                {
+                    break;
+                }
+                var entry = entryLine[4..];
+                if (entry.Equals(TruncatedEntryText, StringComparison.Ordinal))
+                {
+                    truncated = true;
+                    continue;
+                }
+                paths.Add(entry);
+            }
+            if (paths.Count == 0 && !truncated)
+            {
+                return null;
+            }
+            return new GitChangedPaths(paths, truncated);
+        }
+        return null;
+    }
+
     static string? GitRevisionEntry(string body, string prefix)
     {
         var sectionLines = SectionLines(body, GitRevisionHeading);

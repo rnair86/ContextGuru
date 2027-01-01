@@ -41,6 +41,65 @@ public class HandoffTemplateTests
         Assert.Null(HandoffTemplate.GitRevisionCommit(Valid + "## Git revision (v1)\n- Changed paths:\n  - Commit: " + new string('f', 40) + "\n"));
 
     [Fact]
+    public void GitChangedPaths_WithNoneLine_ReturnsEmptyKnown()
+    {
+        var body = Valid + HandoffTemplate.FormatGitRevision(new string('a', 40), "main", new GitChangedPaths([]));
+        var parsed = HandoffTemplate.GitChangedPaths(body);
+        Assert.NotNull(parsed);
+        Assert.Empty(parsed.Paths);
+        Assert.False(parsed.Truncated);
+    }
+
+    [Fact]
+    public void GitChangedPaths_WithUnknownLine_ReturnsNull()
+    {
+        var body = Valid + HandoffTemplate.FormatGitRevision(new string('a', 40), "main", null);
+        Assert.Null(HandoffTemplate.GitChangedPaths(body));
+    }
+
+    [Fact]
+    public void GitChangedPaths_WithListedPaths_ReturnsPathsInOrder()
+    {
+        var body = Valid + HandoffTemplate.FormatGitRevision(new string('a', 40), "main", new GitChangedPaths(["a.txt", "dir/file.txt"]));
+        var parsed = HandoffTemplate.GitChangedPaths(body);
+        Assert.NotNull(parsed);
+        Assert.Equal(["a.txt", "dir/file.txt"], parsed.Paths);
+        Assert.False(parsed.Truncated);
+    }
+
+    [Fact]
+    public void GitChangedPaths_WithTruncatedMarker_SetsTruncated()
+    {
+        var body = Valid + HandoffTemplate.FormatGitRevision(new string('a', 40), "main", new GitChangedPaths(["a.txt"], Truncated: true));
+        var parsed = HandoffTemplate.GitChangedPaths(body);
+        Assert.NotNull(parsed);
+        Assert.Equal(["a.txt"], parsed.Paths);
+        Assert.True(parsed.Truncated);
+    }
+
+    [Fact]
+    public void GitChangedPaths_WithSpacesAndUnicode_RoundTrips()
+    {
+        var paths = new[] { "docs/caf\u00E9 notes \u65E5.txt", "file with spaces.txt" };
+        var body = Valid + HandoffTemplate.FormatGitRevision(new string('a', 40), "main", new GitChangedPaths(paths));
+        var parsed = HandoffTemplate.GitChangedPaths(body);
+        Assert.NotNull(parsed);
+        Assert.Equal(paths, parsed.Paths);
+    }
+
+    [Fact]
+    public void GitChangedPaths_LegacyBodyWithoutGitSection_ReturnsNull() =>
+        Assert.Null(HandoffTemplate.GitChangedPaths(Valid));
+
+    [Fact]
+    public void GitChangedPaths_WhenGitSectionHasNoChangedPathsLine_ReturnsNull() =>
+        Assert.Null(HandoffTemplate.GitChangedPaths(Valid + "## Git revision (v1)\n- Commit: abc\n"));
+
+    [Fact]
+    public void GitChangedPaths_WhenChangedPathsLineIsIndented_ReturnsNull() =>
+        Assert.Null(HandoffTemplate.GitChangedPaths(Valid + "## Git revision (v1)\n- Commit: abc\n  - Changed paths: none\n"));
+
+    [Fact]
     public void Validate_MissingDecisions_NamesIt()
     {
         var e = Assert.Single(HandoffTemplate.Validate("s", Valid.Replace("## Decisions\nX\n", "")));
