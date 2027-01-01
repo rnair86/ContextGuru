@@ -258,10 +258,23 @@ public sealed class SqliteContextStoreTests : IDisposable
         store.Save(P, "first", "s1", Body, "claude");
         time.Now = T0.AddMinutes(1);
         store.Save(P, "second", "s2", Body + "2", null);
+        time.Now = T0.AddMinutes(2);
+        store.Save(P, "first", "s1-new", Body, "codex");
+        store.Save(P, "tie-a", "sa", Body, null);
+        store.Save(P, "tie-b", "sb", Body, null);
+
         var list = store.ListWithBodies(P);
-        Assert.Equal(["second", "first"], list.Select(i => i.Name));
-        Assert.Equal(Body + "2", list[0].Body);
-        Assert.Equal("s1", list[1].Summary);
+
+        // Same updated_at ties break by id DESC: tie-b, tie-a, then first (id 1, updated in place).
+        Assert.Equal(["tie-b", "tie-a", "first", "second"], list.Select(i => i.Name));
+        var first = list.Single(i => i.Name == "first");
+        Assert.Equal(T0, first.CreatedAt);
+        Assert.Equal(T0.AddMinutes(2), first.UpdatedAt);
+        Assert.Equal("codex", first.SourceAgent);
+        Assert.Equal("s1-new", first.Summary);
+        Assert.Equal(Body, first.Body);
+        Assert.Null(list.Single(i => i.Name == "second").SourceAgent);
+        Assert.Equal(Body + "2", list.Single(i => i.Name == "second").Body);
         Assert.Empty(store.ListWithBodies(Q));
     }
 

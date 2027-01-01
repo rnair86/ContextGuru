@@ -129,7 +129,7 @@ public sealed class SqliteContextStore(string dbPath, TimeProvider time) : ICont
             var records = new List<ContextRecord>();
             while (r.Read())
             {
-                records.Add(new ContextRecord(r.GetString(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), Parse(r.GetString(4)), Parse(r.GetString(5))));
+                records.Add(ReadRecordRow(r));
             }
             return (IReadOnlyList<ContextRecord>)records;
         });
@@ -189,10 +189,11 @@ public sealed class SqliteContextStore(string dbPath, TimeProvider time) : ICont
     static ContextRecord? ReadRecord(SqliteCommand cmd)
     {
         using var r = cmd.ExecuteReader();
-        return r.Read()
-            ? new ContextRecord(r.GetString(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), Parse(r.GetString(4)), Parse(r.GetString(5)))
-            : null;
+        return r.Read() ? ReadRecordRow(r) : null;
     }
+
+    static ContextRecord ReadRecordRow(SqliteDataReader r) =>
+        new(r.GetString(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), Parse(r.GetString(4)), Parse(r.GetString(5)));
 
     static string Format(DateTimeOffset t) => t.UtcDateTime.ToString(TimestampFormat, CultureInfo.InvariantCulture);
 
