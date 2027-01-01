@@ -114,7 +114,7 @@ public sealed class HandoffGitTests : IDisposable
     }
 
     [Fact]
-    public void Compare_TwoDescendantCommits_AdvancedByTwo()
+    public void CompareToHead_TwoDescendantCommits_AdvancedByTwo()
     {
         var repo = InitRepo();
         var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
@@ -131,7 +131,7 @@ public sealed class HandoffGitTests : IDisposable
     }
 
     [Fact]
-    public void Compare_EqualCommits_UnchangedEvenOnDifferentBranch()
+    public void CompareToHead_EqualCommits_UnchangedEvenOnDifferentBranch()
     {
         var repo = InitRepo();
         var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
@@ -146,7 +146,7 @@ public sealed class HandoffGitTests : IDisposable
     }
 
     [Fact]
-    public void Compare_MissingSavedCommit_UnknownWithCurrentHead()
+    public void CompareToHead_MissingSavedCommit_UnknownWithCurrentHead()
     {
         var repo = InitRepo();
         var head = RunGit(repo, "rev-parse", "--verify", "HEAD");
@@ -162,7 +162,7 @@ public sealed class HandoffGitTests : IDisposable
     }
 
     [Fact]
-    public void Compare_DivergedBranches_Diverged()
+    public void CompareToHead_DivergedBranches_Diverged()
     {
         var repo = InitRepo();
         RunGit(repo, "checkout", "-b", "feature");
@@ -180,7 +180,7 @@ public sealed class HandoffGitTests : IDisposable
     }
 
     [Fact]
-    public void Compare_HeadBehindSaved_BehindByOne()
+    public void CompareToHead_HeadBehindSaved_BehindByOne()
     {
         var repo = InitRepo();
         var older = RunGit(repo, "rev-parse", "--verify", "HEAD");
@@ -196,7 +196,7 @@ public sealed class HandoffGitTests : IDisposable
     }
 
     [Fact]
-    public void Compare_NullSavedCommit_UnknownWithCurrentHead()
+    public void CompareToHead_NullSavedCommit_UnknownWithCurrentHead()
     {
         var repo = InitRepo();
         var head = RunGit(repo, "rev-parse", "--verify", "HEAD");
@@ -210,7 +210,7 @@ public sealed class HandoffGitTests : IDisposable
     }
 
     [Fact]
-    public void Compare_NoGitRepository_UnknownWithoutCurrent()
+    public void CompareToHead_NoGitRepository_UnknownWithoutCurrent()
     {
         var plain = _dir.Sub("plain");
         Directory.CreateDirectory(plain);
