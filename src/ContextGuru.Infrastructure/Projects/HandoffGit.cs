@@ -52,13 +52,13 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
         var (gitPath, environment) = FindGit(projectPath);
         if (gitPath is null || environment is null)
         {
-            return new GitRevisionDrift(GitDriftStatus.Unknown, savedCommit, null, null);
+            return UnknownDrift(savedCommit, null);
         }
 
         var head = ReadHeadCommit(gitPath, projectPath, environment);
         if (head is null || savedCommit is null || !IsFullCommitId(savedCommit))
         {
-            return new GitRevisionDrift(GitDriftStatus.Unknown, savedCommit, head, null);
+            return UnknownDrift(savedCommit, head);
         }
 
         var saved = savedCommit.ToLowerInvariant();
@@ -70,26 +70,27 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
         var savedIsAncestor = IsAncestor(gitPath, projectPath, environment, saved, head);
         if (savedIsAncestor is null)
         {
-            return new GitRevisionDrift(GitDriftStatus.Unknown, savedCommit, head, null);
+            return UnknownDrift(savedCommit, head);
         }
         if (savedIsAncestor.Value)
         {
+            // Strict ancestor here (equality returned above), so the count is at least 1.
             var ahead = CountCommits(gitPath, projectPath, environment, saved, head);
             return ahead is null
-                ? new GitRevisionDrift(GitDriftStatus.Unknown, savedCommit, head, null)
-                : new GitRevisionDrift(ahead.Value == 0 ? GitDriftStatus.Unchanged : GitDriftStatus.Advanced, savedCommit, head, ahead.Value == 0 ? null : ahead.Value);
+                ? UnknownDrift(savedCommit, head)
+                : new GitRevisionDrift(GitDriftStatus.Advanced, savedCommit, head, ahead.Value);
         }
 
         var headIsAncestor = IsAncestor(gitPath, projectPath, environment, head, saved);
         if (headIsAncestor is null)
         {
-            return new GitRevisionDrift(GitDriftStatus.Unknown, savedCommit, head, null);
+            return UnknownDrift(savedCommit, head);
         }
         if (headIsAncestor.Value)
         {
             var behind = CountCommits(gitPath, projectPath, environment, head, saved);
             return behind is null
-                ? new GitRevisionDrift(GitDriftStatus.Unknown, savedCommit, head, null)
+                ? UnknownDrift(savedCommit, head)
                 : new GitRevisionDrift(GitDriftStatus.Behind, savedCommit, head, behind.Value);
         }
 
@@ -98,6 +99,9 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
         var status = mergeBase.ExitCode == 0 && IsFullCommitId(mergeBase.Stdout) ? GitDriftStatus.Diverged : GitDriftStatus.Unknown;
         return new GitRevisionDrift(status, savedCommit, head, null);
     }
+
+    static GitRevisionDrift UnknownDrift(string? savedCommit, string? currentCommit) =>
+        new(GitDriftStatus.Unknown, savedCommit, currentCommit, null);
 
     string? ReadHeadCommit(string gitPath, string workingDirectory, IReadOnlyDictionary<string, string> environment)
     {
