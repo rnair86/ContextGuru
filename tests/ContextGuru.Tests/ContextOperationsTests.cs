@@ -140,6 +140,7 @@ public partial class ContextOperationsTests
         Assert.Equal(ContextOperations.AgentInstructions, firstFound.AgentInstructions);
         Assert.Contains("show them to the user after the summary", firstFound.AgentInstructions, StringComparison.Ordinal);
         Assert.Contains("repository has moved", firstFound.AgentInstructions, StringComparison.Ordinal);
+        Assert.Contains("file_changes", firstFound.AgentInstructions, StringComparison.Ordinal);
 
         var firstMatch = HandoffEnvelopeRegex().Match(firstFound.WrappedBody);
         var secondMatch = HandoffEnvelopeRegex().Match(secondFound.WrappedBody);
@@ -306,6 +307,51 @@ public partial class ContextOperationsTests
         Assert.Equal(GitDriftStatus.Unknown, outcome.Value.GitDrift.Status);
         Assert.Null(outcome.Value.GitDrift.SavedCommit);
         Assert.Equal(head, outcome.Value.GitDrift.CurrentCommit);
+    }
+
+    [Fact]
+    public async Task Get_WithFileChanges_ReportsReaderResultAndPassesBaselineAndCommit()
+    {
+        var store = new FakeContextStore();
+        var saved = new string('a', 40);
+        var body = ValidBody + HandoffTemplate.FormatGitRevision(saved, "main", new GitChangedPaths(["a.txt", "b.txt"]));
+        store.Seed("auth", "summary", body);
+        var expected = new GitFileChanges(
+            GitFileChangeStatus.Known,
+            ["a.txt"],
+            ["b.txt"],
+            [new GitRenamedFile("old.txt", "new.txt")],
+            ["c.txt"]);
+        var git = new FakeGitRevisionReader(new GitRevision(new string('b', 40), "main"), fileChanges: expected);
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver(), git);
+
+        var outcome = await ops.GetAsync("auth", projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        Assert.Equal(expected, outcome.Value!.FileChanges);
+        Assert.Equal("/repo", git.LastCompareFilesProjectPath);
+        Assert.Equal(saved, git.LastCompareFilesSavedCommit);
+        Assert.NotNull(git.LastCompareFilesBaseline);
+        Assert.Equal(["a.txt", "b.txt"], git.LastCompareFilesBaseline!.Paths);
+        Assert.False(git.LastCompareFilesBaseline.Truncated);
+    }
+
+    [Fact]
+    public async Task Get_WithoutGitReader_ReportsUnknownFileChanges()
+    {
+        var store = new FakeContextStore();
+        var saved = new string('a', 40);
+        store.Seed("auth", "summary", ValidBody + HandoffTemplate.FormatGitRevision(saved, "main", new GitChangedPaths(["a.txt"])));
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver());
+
+        var outcome = await ops.GetAsync("auth", projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        Assert.Equal(GitFileChangeStatus.Unknown, outcome.Value!.FileChanges.Status);
+        Assert.Empty(outcome.Value.FileChanges.Modified);
+        Assert.Empty(outcome.Value.FileChanges.Deleted);
+        Assert.Empty(outcome.Value.FileChanges.Renamed);
+        Assert.Empty(outcome.Value.FileChanges.Uncertain);
     }
 
     [Fact]
@@ -500,8 +546,12 @@ public partial class ContextOperationsTests
         Assert.Empty(store.SavedRecords);
     }
 
-    sealed class FakeGitRevisionReader(GitRevision? revision, GitRevisionDrift? drift = null) : IGitRevisionReader
+    sealed class FakeGitRevisionReader(GitRevision? revision, GitRevisionDrift? drift = null, GitFileChanges? fileChanges = null) : IGitRevisionReader
     {
+        public string? LastCompareFilesProjectPath { get; private set; }
+        public string? LastCompareFilesSavedCommit { get; private set; }
+        public GitChangedPaths? LastCompareFilesBaseline { get; private set; }
+
         public GitRevision? Read(string projectPath) => revision;
 
         public string? ReadBranch(string projectPath) => revision?.Branch;
@@ -509,8 +559,13 @@ public partial class ContextOperationsTests
         public GitRevisionDrift CompareToHead(string projectPath, string? savedCommit) =>
             drift ?? new GitRevisionDrift(GitDriftStatus.Unknown, savedCommit, revision?.Commit, null);
 
-        public GitFileChanges CompareFiles(string projectPath, string? savedCommit, GitChangedPaths? savedChangedPaths) =>
-            new(GitFileChangeStatus.Unknown, [], [], [], []);
+        public GitFileChanges CompareFiles(string projectPath, string? savedCommit, GitChangedPaths? savedChangedPaths)
+        {
+            LastCompareFilesProjectPath = projectPath;
+            LastCompareFilesSavedCommit = savedCommit;
+            LastCompareFilesBaseline = savedChangedPaths;
+            return fileChanges ?? new GitFileChanges(GitFileChangeStatus.Unknown, [], [], [], []);
+        }
     }
 
     [GeneratedRegex(@"^<<<HANDOFF (?<id>[0-9a-f]{8}) BEGIN>>>\n(?<body>[\s\S]*)\n<<<HANDOFF (?<endId>[0-9a-f]{8}) END>>>$")]
