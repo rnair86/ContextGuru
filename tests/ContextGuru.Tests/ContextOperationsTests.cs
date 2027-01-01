@@ -138,6 +138,7 @@ public partial class ContextOperationsTests
         Assert.NotNull(firstFound);
         Assert.NotNull(secondFound);
         Assert.Equal(ContextOperations.AgentInstructions, firstFound.AgentInstructions);
+        Assert.Contains("show them to the user after the summary", firstFound.AgentInstructions, StringComparison.Ordinal);
 
         var firstMatch = HandoffEnvelopeRegex().Match(firstFound.WrappedBody);
         var secondMatch = HandoffEnvelopeRegex().Match(secondFound.WrappedBody);
@@ -159,6 +160,94 @@ public partial class ContextOperationsTests
         Assert.False(outcome.IsError);
         Assert.NotNull(outcome.Value);
         Assert.Null(outcome.Value.Found);
+    }
+
+    static string BodyOnBranch(string branch) =>
+        ValidBody + HandoffTemplate.FormatGitRevision(new string('a', 40), branch);
+
+    [Fact]
+    public async Task Get_WithCurrentBranch_RanksExactMatchesNewestFirstAheadOfUnrelatedRecentWork_AndPreservesLatestReturn()
+    {
+        var store = new FakeContextStore();
+        var t0 = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        store.Seed("older-match", "older match", BodyOnBranch("main"), t0);
+        store.Seed("mid-other", "mid other", BodyOnBranch("other"), t0.AddMinutes(1));
+        store.Seed("newer-match", "newer match", BodyOnBranch("main"), t0.AddMinutes(2));
+        store.Seed("recent-other", "recent other", BodyOnBranch("other"), t0.AddMinutes(3));
+        var git = new FakeGitRevisionReader(new GitRevision(new string('b', 40), "main"));
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver(), git);
+
+        var outcome = await ops.GetAsync(projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        Assert.Equal("recent-other", outcome.Value!.Found!.Record.Name);
+        Assert.Equal(["newer-match", "older-match", "mid-other"], outcome.Value.Suggestions.Select(s => s.Name));
+        Assert.Equal([true, true, false], outcome.Value.Suggestions.Select(s => s.MatchesCurrentBranch));
+        Assert.Equal(["main", "main", "other"], outcome.Value.Suggestions.Select(s => s.Branch));
+    }
+
+    [Fact]
+    public async Task Get_WhenCurrentBranchUnavailable_FallsBackToProjectOrder()
+    {
+        var store = new FakeContextStore();
+        var t0 = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        store.Seed("old-match", "old match", BodyOnBranch("main"), t0);
+        store.Seed("mid-other", "mid other", BodyOnBranch("other"), t0.AddMinutes(1));
+        store.Seed("new-match", "new match", BodyOnBranch("main"), t0.AddMinutes(2));
+        var git = new FakeGitRevisionReader(new GitRevision(new string('b', 40), null));
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver(), git);
+
+        var outcome = await ops.GetAsync("old-match", projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        Assert.Equal("old-match", outcome.Value!.Found!.Record.Name);
+        Assert.Equal(["new-match", "mid-other"], outcome.Value.Suggestions.Select(s => s.Name));
+        Assert.Equal([false, false], outcome.Value.Suggestions.Select(s => s.MatchesCurrentBranch));
+        Assert.Equal(["main", "other"], outcome.Value.Suggestions.Select(s => s.Branch));
+    }
+
+    [Fact]
+    public async Task Get_LegacyRecordWithoutGitSection_RemainsSelectableAndAppearsAsNonMatchSuggestion()
+    {
+        var store = new FakeContextStore();
+        var t0 = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        store.Seed("other-branch", "other branch", BodyOnBranch("other"), t0);
+        store.Seed("legacy", "legacy", ValidBody, t0.AddMinutes(1));
+        var git = new FakeGitRevisionReader(new GitRevision(new string('b', 40), "main"));
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver(), git);
+
+        var unnamed = await ops.GetAsync(projectPath: "/repo");
+        var named = await ops.GetAsync("legacy", projectPath: "/repo");
+        var other = await ops.GetAsync("other-branch", projectPath: "/repo");
+
+        Assert.False(unnamed.IsError);
+        Assert.Equal("legacy", unnamed.Value!.Found!.Record.Name);
+        Assert.Equal(["other-branch"], unnamed.Value.Suggestions.Select(s => s.Name));
+        Assert.False(named.IsError);
+        Assert.Equal("legacy", named.Value!.Found!.Record.Name);
+        Assert.False(other.IsError);
+        var legacySuggestion = Assert.Single(other.Value!.Suggestions);
+        Assert.Equal("legacy", legacySuggestion.Name);
+        Assert.Null(legacySuggestion.Branch);
+        Assert.False(legacySuggestion.MatchesCurrentBranch);
+    }
+
+    [Fact]
+    public async Task Get_WithCurrentBranch_IsCaseSensitiveForExactMatches()
+    {
+        var store = new FakeContextStore();
+        var t0 = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        store.Seed("exact", "exact", BodyOnBranch("main"), t0);
+        store.Seed("case-other", "case other", BodyOnBranch("Main"), t0.AddMinutes(1));
+        store.Seed("returned", "returned", BodyOnBranch("other"), t0.AddMinutes(2));
+        var git = new FakeGitRevisionReader(new GitRevision(new string('b', 40), "main"));
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver(), git);
+
+        var outcome = await ops.GetAsync("returned", projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        Assert.Equal(["exact", "case-other"], outcome.Value!.Suggestions.Select(s => s.Name));
+        Assert.Equal([true, false], outcome.Value.Suggestions.Select(s => s.MatchesCurrentBranch));
     }
 
     [Fact]
@@ -356,6 +445,8 @@ public partial class ContextOperationsTests
     sealed class FakeGitRevisionReader(GitRevision? revision) : IGitRevisionReader
     {
         public GitRevision? Read(string projectPath) => revision;
+
+        public string? ReadBranch(string projectPath) => revision?.Branch;
     }
 
     [GeneratedRegex(@"^<<<HANDOFF (?<id>[0-9a-f]{8}) BEGIN>>>\n(?<body>[\s\S]*)\n<<<HANDOFF (?<endId>[0-9a-f]{8}) END>>>$")]
@@ -399,8 +490,8 @@ public partial class ContextOperationsTests
         public string? LastSavedAgent { get; private set; }
         public Exception? ThrowOnCall { get; init; }
 
-        public void Seed(string name, string summary, string body) =>
-            SavedRecords[name] = new ContextRecord(name, summary, body, "claude", Now, Now);
+        public void Seed(string name, string summary, string body, DateTimeOffset? updatedAt = null) =>
+            SavedRecords[name] = new ContextRecord(name, summary, body, "claude", Now, updatedAt ?? Now);
 
         public SaveResult Save(ProjectInfo project, string? name, string summary, string body, string? sourceAgent)
         {
@@ -418,7 +509,7 @@ public partial class ContextOperationsTests
         }
 
         public ContextRecord? GetLatest(ProjectInfo project) =>
-            ThrowOnCall is not null ? throw ThrowOnCall : SavedRecords.Values.LastOrDefault();
+            ThrowOnCall is not null ? throw ThrowOnCall : Ordered().FirstOrDefault();
 
         public ContextRecord? Get(ProjectInfo project, string name) =>
             ThrowOnCall is not null ? throw ThrowOnCall : SavedRecords.GetValueOrDefault(name);
@@ -426,7 +517,17 @@ public partial class ContextOperationsTests
         public IReadOnlyList<ContextListItem> List(ProjectInfo project) =>
             ThrowOnCall is not null
                 ? throw ThrowOnCall
-                : [.. SavedRecords.Values.Select(r => new ContextListItem(r.Name, r.Summary, r.UpdatedAt, r.SourceAgent))];
+                : [.. Ordered().Select(r => new ContextListItem(r.Name, r.Summary, r.UpdatedAt, r.SourceAgent))];
+
+        public IReadOnlyList<ContextRecord> ListWithBodies(ProjectInfo project) =>
+            ThrowOnCall is not null ? throw ThrowOnCall : Ordered();
+
+        // Newest first, later-seeded first on ties, matching the real store's updated_at DESC, id DESC order.
+        List<ContextRecord> Ordered() =>
+            [.. SavedRecords.Values.Select((r, i) => (Record: r, Index: i))
+                .OrderByDescending(x => x.Record.UpdatedAt)
+                .ThenByDescending(x => x.Index)
+                .Select(x => x.Record)];
 
         public ContextRecord? Remove(ProjectInfo project, string name)
         {

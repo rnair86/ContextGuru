@@ -22,6 +22,14 @@ public sealed record SaveContextResult(
     [property: JsonPropertyName("project")] ProjectResult Project,
     [property: JsonPropertyName("warning")] string? Warning = null);
 
+public sealed record SuggestionResult(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("summary")] string Summary,
+    [property: JsonPropertyName("updated_at")] string UpdatedAt,
+    [property: JsonPropertyName("source_agent")] string? SourceAgent,
+    [property: JsonPropertyName("branch")] string? Branch,
+    [property: JsonPropertyName("matches_current_branch")] bool MatchesCurrentBranch);
+
 public sealed record GetContextFound(
     [property: JsonPropertyName("found")] bool Found,
     [property: JsonPropertyName("name")] string Name,
@@ -30,7 +38,8 @@ public sealed record GetContextFound(
     [property: JsonPropertyName("updated_at")] string UpdatedAt,
     [property: JsonPropertyName("source_agent")] string? SourceAgent,
     [property: JsonPropertyName("project")] ProjectResult Project,
-    [property: JsonPropertyName("agent_instructions")] string AgentInstructions);
+    [property: JsonPropertyName("agent_instructions")] string AgentInstructions,
+    [property: JsonPropertyName("suggestions")] IReadOnlyList<SuggestionResult> Suggestions);
 
 public sealed record GetContextNotFound(
     [property: JsonPropertyName("found")] bool Found,

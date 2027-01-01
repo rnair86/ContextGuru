@@ -44,7 +44,9 @@ public sealed record SaveContextOutput(SaveResult Saved, ProjectInfo Project, st
 
 public sealed record FoundContext(ContextRecord Record, string WrappedBody, string AgentInstructions);
 
-public sealed record GetContextOutput(ProjectInfo Project, FoundContext? Found);
+public sealed record SuggestedContext(string Name, string Summary, DateTimeOffset UpdatedAt, string? SourceAgent, string? Branch, bool MatchesCurrentBranch);
+
+public sealed record GetContextOutput(ProjectInfo Project, FoundContext? Found, IReadOnlyList<SuggestedContext> Suggestions);
 
 public sealed record ListContextsOutput(ProjectInfo Project, IReadOnlyList<ContextListItem> Items);
 

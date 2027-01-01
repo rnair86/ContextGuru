@@ -13,6 +13,22 @@ public class HandoffTemplateTests
     [Fact] public void Validate_ValidBody_ReturnsNoErrors() => Assert.Empty(HandoffTemplate.Validate("s", Valid));
 
     [Fact]
+    public void GitRevisionBranch_WithBranchInGitSection_ReturnsIt() =>
+        Assert.Equal("main", HandoffTemplate.GitRevisionBranch(Valid + HandoffTemplate.FormatGitRevision(new string('a', 40), "main")));
+
+    [Fact]
+    public void GitRevisionBranch_WhenGitSectionHasNoBranch_ReturnsNullEvenIfLaterSectionHasBranchLine() =>
+        Assert.Null(HandoffTemplate.GitRevisionBranch(Valid + "## Git revision (v1)\n- Commit: abc\n\n## Notes\n- Branch: main\n"));
+
+    [Fact]
+    public void GitRevisionBranch_LegacyBodyWithoutGitSection_ReturnsNull() =>
+        Assert.Null(HandoffTemplate.GitRevisionBranch(Valid));
+
+    [Fact]
+    public void GitRevisionBranch_WhenChangedPathImpersonatesBranchLine_ReturnsNull() =>
+        Assert.Null(HandoffTemplate.GitRevisionBranch(Valid + HandoffTemplate.FormatGitRevision(new string('a', 40), null, new GitChangedPaths(["Branch: main"]))));
+
+    [Fact]
     public void Validate_MissingDecisions_NamesIt()
     {
         var e = Assert.Single(HandoffTemplate.Validate("s", Valid.Replace("## Decisions\nX\n", "")));
