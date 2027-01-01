@@ -262,6 +262,11 @@ public sealed class SqliteContextStoreTests : IDisposable
         store.Save(P, "first", "s1-new", Body, "codex");
         store.Save(P, "tie-a", "sa", Body, null);
         store.Save(P, "tie-b", "sb", Body, null);
+        // The contexts_latest index already orders ties by id DESC. Dropping it proves the query itself does.
+        using (var c = Migrations.Open(db))
+        {
+            Exec(c, "DROP INDEX contexts_latest");
+        }
 
         var list = store.ListWithBodies(P);
 
