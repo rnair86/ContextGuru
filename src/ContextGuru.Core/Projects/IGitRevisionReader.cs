@@ -11,4 +11,7 @@ public sealed record GitRevision(string Commit, string? Branch, GitChangedPaths?
 public interface IGitRevisionReader
 {
     GitRevision? Read(string projectPath);
+
+    /// <summary>Reads only the current branch name, or null when unavailable (no repository, detached HEAD, or read failure). Implementations should avoid work the full revision read needs, such as the changed-paths status scan.</summary>
+    string? ReadBranch(string projectPath) => Read(projectPath)?.Branch;
 }

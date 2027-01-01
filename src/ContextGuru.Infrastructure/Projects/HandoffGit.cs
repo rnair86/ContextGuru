@@ -49,12 +49,30 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
             return null;
         }
 
-        var fullRef = RunReadOnly(gitPath, projectPath, environment, "symbolic-ref", "--quiet", "HEAD");
+        var branch = ReadBranchName(gitPath, projectPath, environment);
+        var changedPaths = ReadChangedPaths(gitPath, projectPath, environment);
+        return new GitRevision(commit, branch, changedPaths);
+    }
+
+    /// <summary>Reads only the current branch via symbolic-ref. Unlike <see cref="Read"/>, this never runs the changed-paths status scan.</summary>
+    public string? ReadBranch(string projectPath)
+    {
+        if (!FileSystemProjectResolver.HasGitMarker(projectPath))
+        {
+            return null;
+        }
+
+        var gitPath = BoundedProcess.TryFind("git", WindowsFileNames, _searchPath ?? Environment.GetEnvironmentVariable("PATH"));
+        return gitPath is null ? null : ReadBranchName(gitPath, projectPath, BuildEnvironment(projectPath));
+    }
+
+    string? ReadBranchName(string gitPath, string workingDirectory, IReadOnlyDictionary<string, string> environment)
+    {
+        var fullRef = RunReadOnly(gitPath, workingDirectory, environment, "symbolic-ref", "--quiet", "HEAD");
         var branch = fullRef is not null && fullRef.StartsWith(HeadsPrefix, StringComparison.Ordinal)
             ? fullRef[HeadsPrefix.Length..]
             : null;
-        var changedPaths = ReadChangedPaths(gitPath, projectPath, environment);
-        return new GitRevision(commit, string.IsNullOrWhiteSpace(branch) ? null : branch, changedPaths);
+        return string.IsNullOrWhiteSpace(branch) ? null : branch;
     }
 
     internal static GitChangedPaths? ParseStatus(string stdout, bool allowIncompleteTail = false)

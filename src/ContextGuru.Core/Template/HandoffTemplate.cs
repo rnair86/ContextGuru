@@ -15,6 +15,7 @@ public static partial class HandoffTemplate
     public const string LinksHeading = "Links";
     const string PathEntryPrefix = "\n  - ";
     const string TruncatedPathsLine = "\n  - ... (truncated)";
+    const string BranchLinePrefix = "- Branch:";
 
     static readonly string[] Required = ["Goal", "Done", "Decisions", "Open tasks", "Next steps"];
     const string RequiredList = "Goal, Done, Decisions, Open tasks, Next steps";
@@ -160,15 +161,11 @@ public static partial class HandoffTemplate
 
     public static bool NextStepsHasContent(string body)
     {
-        var lines = SplitLines(body);
-        var headings = ParseHeadings(body);
-        var next = headings.FirstOrDefault(h => h.Text.Equals("Next steps", StringComparison.OrdinalIgnoreCase));
-        if (next is null) return false;
+        var sectionLines = SectionLines(body, "Next steps");
+        if (sectionLines is null) return false;
 
-        // The section runs to the next level-two heading, or the end of the body.
-        var end = headings.Where(h => h.Line > next.Line).Select(h => h.Line).DefaultIfEmpty(lines.Length).Min();
         // The whole trimmed section is judged, not each line.
-        var section = string.Join('\n', lines[(next.Line + 1)..end]).Trim();
+        var section = string.Join('\n', sectionLines).Trim();
         return section.Length > 0 && !PlaceholderPattern().IsMatch(section);
     }
 
@@ -186,7 +183,7 @@ public static partial class HandoffTemplate
         builder.Append("## ").Append(GitRevisionHeading).Append("\n- Commit: ").Append(commit);
         if (branch is not null)
         {
-            builder.Append("\n- Branch: ").Append(branch);
+            builder.Append('\n').Append(BranchLinePrefix).Append(' ').Append(branch);
         }
 
         if (changedPaths is null)
@@ -235,26 +232,38 @@ public static partial class HandoffTemplate
     /// <summary>Returns the branch recorded in the server-derived Git revision section, or null when there is none (legacy record, detached HEAD, or no such section).</summary>
     public static string? GitRevisionBranch(string body)
     {
+        var sectionLines = SectionLines(body, GitRevisionHeading);
+        if (sectionLines is null)
+        {
+            return null;
+        }
+
+        foreach (var rawLine in sectionLines)
+        {
+            var line = rawLine.Trim();
+            if (!line.StartsWith(BranchLinePrefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+            var branch = line[BranchLinePrefix.Length..].Trim();
+            return branch.Length > 0 ? branch : null;
+        }
+        return null;
+    }
+
+    /// <summary>Lines of the first level-two section with the given heading (outside code fences), up to the next level-two heading or the end of the body. Null when the heading is absent.</summary>
+    static string[]? SectionLines(string body, string headingText)
+    {
         var lines = SplitLines(body);
         var headings = ParseHeadings(body);
-        var section = headings.FirstOrDefault(h => h.Text.Equals(GitRevisionHeading, StringComparison.OrdinalIgnoreCase));
+        var section = headings.FirstOrDefault(h => h.Text.Equals(headingText, StringComparison.OrdinalIgnoreCase));
         if (section is null)
         {
             return null;
         }
 
         var end = headings.Where(h => h.Line > section.Line).Select(h => h.Line).DefaultIfEmpty(lines.Length).Min();
-        foreach (var rawLine in lines[(section.Line + 1)..end])
-        {
-            var line = rawLine.Trim();
-            if (!line.StartsWith("- Branch:", StringComparison.Ordinal))
-            {
-                continue;
-            }
-            var branch = line["- Branch:".Length..].Trim();
-            return branch.Length > 0 ? branch : null;
-        }
-        return null;
+        return lines[(section.Line + 1)..end];
     }
 
     static string[] SplitLines(string text) => text.Split(["\r\n", "\n", "\r"], StringSplitOptions.None);

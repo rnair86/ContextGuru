@@ -85,6 +85,26 @@ public sealed class HandoffGitTests : IDisposable
     }
 
     [Fact]
+    public void ReadBranch_OnBranch_ReturnsBranch()
+    {
+        var repo = InitRepo();
+        var reader = new HandoffGit();
+
+        Assert.Equal("main", reader.ReadBranch(repo));
+    }
+
+    [Fact]
+    public void ReadBranch_OnDetachedHead_ReturnsNull()
+    {
+        var repo = InitRepo();
+        var commit = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        RunGit(repo, "checkout", "--detach", commit);
+        var reader = new HandoffGit();
+
+        Assert.Null(reader.ReadBranch(repo));
+    }
+
+    [Fact]
     public void Read_WhenGitUnavailable_ReturnsNull()
     {
         var repo = InitRepo();

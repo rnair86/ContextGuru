@@ -232,6 +232,24 @@ public partial class ContextOperationsTests
     }
 
     [Fact]
+    public async Task Get_WithCurrentBranch_IsCaseSensitiveForExactMatches()
+    {
+        var store = new FakeContextStore();
+        var t0 = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        store.Seed("exact", "exact", BodyOnBranch("main"), t0);
+        store.Seed("case-other", "case other", BodyOnBranch("Main"), t0.AddMinutes(1));
+        store.Seed("returned", "returned", BodyOnBranch("other"), t0.AddMinutes(2));
+        var git = new FakeGitRevisionReader(new GitRevision(new string('b', 40), "main"));
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver(), git);
+
+        var outcome = await ops.GetAsync("returned", projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        Assert.Equal(["exact", "case-other"], outcome.Value!.Suggestions.Select(s => s.Name));
+        Assert.Equal([true, false], outcome.Value.Suggestions.Select(s => s.MatchesCurrentBranch));
+    }
+
+    [Fact]
     public async Task Get_WithBadName_ReturnsError()
     {
         var store = new FakeContextStore();
