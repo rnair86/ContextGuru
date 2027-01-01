@@ -100,10 +100,7 @@ public static partial class HandoffTemplate
             return;
         }
 
-        var lines = SplitLines(body);
-        var sectionHeading = linkHeadings[0];
-        var end = headings.Where(h => h.Line > sectionHeading.Line).Select(h => h.Line).DefaultIfEmpty(lines.Length).Min();
-        var sectionLines = lines[(sectionHeading.Line + 1)..end];
+        var sectionLines = SectionLines(body, LinksHeading)!;
         var trimmedSection = string.Join('\n', sectionLines).Trim();
         if (trimmedSection.Length == 0 || PlaceholderPattern().IsMatch(trimmedSection))
         {

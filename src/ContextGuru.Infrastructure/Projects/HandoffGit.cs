@@ -31,18 +31,11 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
 
     public GitRevision? Read(string projectPath)
     {
-        if (!FileSystemProjectResolver.HasGitMarker(projectPath))
+        var (gitPath, environment) = FindGit(projectPath);
+        if (gitPath is null || environment is null)
         {
             return null;
         }
-
-        var gitPath = BoundedProcess.TryFind("git", WindowsFileNames, _searchPath ?? Environment.GetEnvironmentVariable("PATH"));
-        if (gitPath is null)
-        {
-            return null;
-        }
-
-        var environment = BuildEnvironment(projectPath);
         var commit = RunReadOnly(gitPath, projectPath, environment, "rev-parse", "--verify", "HEAD");
         if (commit is null || !IsFullCommitId(commit))
         {
@@ -57,13 +50,19 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
     /// <summary>Reads only the current branch via symbolic-ref. Unlike <see cref="Read"/>, this never runs the changed-paths status scan.</summary>
     public string? ReadBranch(string projectPath)
     {
+        var (gitPath, environment) = FindGit(projectPath);
+        return gitPath is null || environment is null ? null : ReadBranchName(gitPath, projectPath, environment);
+    }
+
+    (string? GitPath, IReadOnlyDictionary<string, string>? Environment) FindGit(string projectPath)
+    {
         if (!FileSystemProjectResolver.HasGitMarker(projectPath))
         {
-            return null;
+            return (null, null);
         }
 
         var gitPath = BoundedProcess.TryFind("git", WindowsFileNames, _searchPath ?? Environment.GetEnvironmentVariable("PATH"));
-        return gitPath is null ? null : ReadBranchName(gitPath, projectPath, BuildEnvironment(projectPath));
+        return gitPath is null ? (null, null) : (gitPath, BuildEnvironment(projectPath));
     }
 
     string? ReadBranchName(string gitPath, string workingDirectory, IReadOnlyDictionary<string, string> environment)
