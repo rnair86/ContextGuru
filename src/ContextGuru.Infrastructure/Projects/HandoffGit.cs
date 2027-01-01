@@ -103,6 +103,226 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
     static GitRevisionDrift UnknownDrift(string? savedCommit, string? currentCommit) =>
         new(GitDriftStatus.Unknown, savedCommit, currentCommit, null);
 
+    static GitFileChanges UnknownFileChanges() =>
+        new(GitFileChangeStatus.Unknown, [], [], [], []);
+
+    public GitFileChanges CompareFiles(string projectPath, string? savedCommit, GitChangedPaths? savedChangedPaths)
+    {
+        if (savedCommit is null || !IsFullCommitId(savedCommit) || savedChangedPaths is null || savedChangedPaths.Truncated)
+        {
+            return UnknownFileChanges();
+        }
+
+        var baseline = new HashSet<string>(savedChangedPaths.Paths, StringComparer.Ordinal);
+        if (baseline.Count == 0)
+        {
+            return new GitFileChanges(GitFileChangeStatus.Known, [], [], [], []);
+        }
+
+        var (gitPath, environment) = FindGit(projectPath);
+        if (gitPath is null || environment is null)
+        {
+            return UnknownFileChanges();
+        }
+
+        var saved = savedCommit.ToLowerInvariant();
+        var diff = RunBounded(gitPath, projectPath, environment, "diff", "--name-status", "-z", "--find-renames", saved, "HEAD");
+        if (diff is null)
+        {
+            return UnknownFileChanges();
+        }
+
+        List<string> modified = [];
+        List<string> deleted = [];
+        List<GitRenamedFile> renamed = [];
+        var classified = new HashSet<string>(StringComparer.Ordinal);
+        if (!ClassifyCommitDiff(diff, baseline, modified, deleted, renamed, classified))
+        {
+            return UnknownFileChanges();
+        }
+
+        var status = RunBounded(gitPath, projectPath, environment, "status", "--porcelain=v1", "-z", "-uall");
+        if (status is null)
+        {
+            return UnknownFileChanges();
+        }
+        if (!ClassifyWorktree(status, baseline, classified, deleted, renamed, out var uncertain))
+        {
+            return UnknownFileChanges();
+        }
+
+        modified.Sort(StringComparer.Ordinal);
+        deleted.Sort(StringComparer.Ordinal);
+        uncertain.Sort(StringComparer.Ordinal);
+        renamed.Sort((a, b) =>
+        {
+            var byFrom = string.CompareOrdinal(a.From, b.From);
+            return byFrom != 0 ? byFrom : string.CompareOrdinal(a.To, b.To);
+        });
+        return new GitFileChanges(GitFileChangeStatus.Known, modified, deleted, renamed, uncertain);
+    }
+
+    string? RunBounded(string gitPath, string workingDirectory, IReadOnlyDictionary<string, string> environment, params string[] commandArgs)
+    {
+        try
+        {
+            var output = BoundedProcess.Run(
+                "git",
+                gitPath,
+                workingDirectory,
+                _timeout,
+                StatusOutputLimitChars,
+                BuildArguments(commandArgs),
+                environment,
+                ClearedEnvironment,
+                Encoding.UTF8);
+            return output.ExitCode == 0 ? output.Stdout : null;
+        }
+        catch (Exception e) when (e is Win32Exception or IOException or OperationCanceledException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    static bool ClassifyCommitDiff(string stdout, HashSet<string> baseline, List<string> modified, List<string> deleted, List<GitRenamedFile> renamed, HashSet<string> classified)
+    {
+        if (stdout.Length == 0)
+        {
+            return true;
+        }
+        if (stdout[^1] != '\0')
+        {
+            return false;
+        }
+        var tokens = stdout.Split('\0');
+        // Trailing element after the final NUL is empty.
+        for (var i = 0; i < tokens.Length - 1; i++)
+        {
+            var code = tokens[i];
+            if (code.Length == 0 || i + 1 >= tokens.Length - 1)
+            {
+                return false;
+            }
+            var letter = code[0];
+            if (letter is 'R' or 'C')
+            {
+                if (i + 2 >= tokens.Length - 1)
+                {
+                    return false;
+                }
+                var from = tokens[i + 1];
+                var to = tokens[i + 2];
+                if (from.Length == 0 || to.Length == 0 || HasLineBreak(from) || HasLineBreak(to))
+                {
+                    return false;
+                }
+                i += 2;
+                if (baseline.Contains(from))
+                {
+                    renamed.Add(new GitRenamedFile(from, to));
+                    classified.Add(from);
+                    classified.Add(to);
+                }
+            }
+            else
+            {
+                var path = tokens[i + 1];
+                if (path.Length == 0 || HasLineBreak(path))
+                {
+                    return false;
+                }
+                i += 1;
+                if (!baseline.Contains(path))
+                {
+                    continue;
+                }
+                switch (letter)
+                {
+                    case 'M':
+                    case 'A':
+                    case 'T':
+                        modified.Add(path);
+                        classified.Add(path);
+                        break;
+                    case 'D':
+                        deleted.Add(path);
+                        classified.Add(path);
+                        break;
+                }
+            }
+        }
+        return true;
+    }
+
+    static bool ClassifyWorktree(string stdout, HashSet<string> baseline, HashSet<string> classified, List<string> deleted, List<GitRenamedFile> renamed, out List<string> uncertain)
+    {
+        uncertain = [];
+        if (stdout.Length == 0)
+        {
+            return true;
+        }
+        if (stdout[^1] != '\0')
+        {
+            return false;
+        }
+        var tokens = stdout.Split('\0');
+        for (var i = 0; i < tokens.Length - 1; i++)
+        {
+            var entry = tokens[i];
+            if (entry.Length < 4 || entry[2] != ' ')
+            {
+                return false;
+            }
+            var path = entry[3..];
+            if (path.Length == 0 || HasLineBreak(path))
+            {
+                return false;
+            }
+            var x = entry[0];
+            var y = entry[1];
+            if (x is 'R' or 'C' || y is 'R' or 'C')
+            {
+                if (i + 1 >= tokens.Length - 1)
+                {
+                    return false;
+                }
+                var from = tokens[i + 1];
+                if (from.Length == 0 || HasLineBreak(from))
+                {
+                    return false;
+                }
+                i += 1;
+                // Porcelain rename order is destination path, then source path token.
+                if (classified.Contains(from) || classified.Contains(path))
+                {
+                    continue;
+                }
+                if (baseline.Contains(from) || baseline.Contains(path))
+                {
+                    renamed.Add(new GitRenamedFile(from, path));
+                    classified.Add(from);
+                    classified.Add(path);
+                }
+                continue;
+            }
+            if (classified.Contains(path) || !baseline.Contains(path))
+            {
+                continue;
+            }
+            if (x == 'D' || y == 'D')
+            {
+                deleted.Add(path);
+                classified.Add(path);
+            }
+            else
+            {
+                uncertain.Add(path);
+                classified.Add(path);
+            }
+        }
+        return true;
+    }
+
     string? ReadHeadCommit(string gitPath, string workingDirectory, IReadOnlyDictionary<string, string> environment)
     {
         var commit = RunReadOnly(gitPath, workingDirectory, environment, "rev-parse", "--verify", "HEAD");

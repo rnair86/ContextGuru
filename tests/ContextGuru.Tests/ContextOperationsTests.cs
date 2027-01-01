@@ -508,6 +508,9 @@ public partial class ContextOperationsTests
 
         public GitRevisionDrift CompareToHead(string projectPath, string? savedCommit) =>
             drift ?? new GitRevisionDrift(GitDriftStatus.Unknown, savedCommit, revision?.Commit, null);
+
+        public GitFileChanges CompareFiles(string projectPath, string? savedCommit, GitChangedPaths? savedChangedPaths) =>
+            new(GitFileChangeStatus.Unknown, [], [], [], []);
     }
 
     [GeneratedRegex(@"^<<<HANDOFF (?<id>[0-9a-f]{8}) BEGIN>>>\n(?<body>[\s\S]*)\n<<<HANDOFF (?<endId>[0-9a-f]{8}) END>>>$")]

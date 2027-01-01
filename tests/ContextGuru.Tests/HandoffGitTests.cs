@@ -240,6 +240,167 @@ public sealed class HandoffGitTests : IDisposable
     }
 
     [Fact]
+    public void CompareFiles_CommittedModifiedAndDeleted_ClassifiedSeparatelyAndExcludesUnrelated()
+    {
+        var repo = InitRepo();
+        CommitNewFile(repo, "a.txt", "a");
+        CommitNewFile(repo, "b.txt", "b");
+        CommitNewFile(repo, "unrelated.txt", "u");
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        File.WriteAllText(Path.Combine(repo, "a.txt"), "changed");
+        File.Delete(Path.Combine(repo, "b.txt"));
+        File.WriteAllText(Path.Combine(repo, "unrelated.txt"), "changed too");
+        RunGit(repo, "add", "-A");
+        RunGit(repo, "-c", "commit.gpgsign=false", "commit", "-m", "change");
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths(["a.txt", "b.txt"]));
+
+        Assert.Equal(GitFileChangeStatus.Known, result.Status);
+        Assert.Equal(["a.txt"], result.Modified);
+        Assert.Equal(["b.txt"], result.Deleted);
+        Assert.Empty(result.Renamed);
+        Assert.Empty(result.Uncertain);
+    }
+
+    [Fact]
+    public void CompareFiles_CommittedRename_Reported()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        RunGit(repo, "mv", "file.txt", "moved.txt");
+        RunGit(repo, "-c", "commit.gpgsign=false", "commit", "-m", "rename");
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths(["file.txt"]));
+
+        Assert.Equal(GitFileChangeStatus.Known, result.Status);
+        var renamed = Assert.Single(result.Renamed);
+        Assert.Equal("file.txt", renamed.From);
+        Assert.Equal("moved.txt", renamed.To);
+        Assert.Empty(result.Modified);
+        Assert.Empty(result.Deleted);
+    }
+
+    [Fact]
+    public void CompareFiles_InvalidSavedCommit_ReturnsUnknown()
+    {
+        var repo = InitRepo();
+        var reader = new HandoffGit();
+        var baseline = new GitChangedPaths(["file.txt"]);
+
+        Assert.Equal(GitFileChangeStatus.Unknown, reader.CompareFiles(repo, "main", baseline).Status);
+        Assert.Equal(GitFileChangeStatus.Unknown, reader.CompareFiles(repo, new string('f', 40), baseline).Status);
+        Assert.Equal(GitFileChangeStatus.Unknown, reader.CompareFiles(repo, null, baseline).Status);
+    }
+
+    [Fact]
+    public void CompareFiles_NullBaseline_ReturnsUnknown()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, null);
+
+        Assert.Equal(GitFileChangeStatus.Unknown, result.Status);
+        Assert.Empty(result.Modified);
+        Assert.Empty(result.Deleted);
+        Assert.Empty(result.Renamed);
+        Assert.Empty(result.Uncertain);
+    }
+
+    [Fact]
+    public void CompareFiles_TruncatedBaseline_ReturnsUnknown()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths(["file.txt"], Truncated: true));
+
+        Assert.Equal(GitFileChangeStatus.Unknown, result.Status);
+        Assert.Empty(result.Modified);
+    }
+
+    [Fact]
+    public void CompareFiles_NoRepository_ReturnsUnknown()
+    {
+        var plain = _dir.Sub("plain");
+        Directory.CreateDirectory(plain);
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(plain, new string('a', 40), new GitChangedPaths(["file.txt"]));
+
+        Assert.Equal(GitFileChangeStatus.Unknown, result.Status);
+    }
+
+    [Fact]
+    public void CompareFiles_WorktreeOnlyDirtyBaselinePath_IsUncertain()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        File.WriteAllText(Path.Combine(repo, "file.txt"), "dirty");
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths(["file.txt"]));
+
+        Assert.Equal(GitFileChangeStatus.Known, result.Status);
+        Assert.Equal(["file.txt"], result.Uncertain);
+        Assert.Empty(result.Modified);
+        Assert.Empty(result.Deleted);
+    }
+
+    [Fact]
+    public void CompareFiles_WorktreeDeletedBaselinePath_IsDeleted()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        File.Delete(Path.Combine(repo, "file.txt"));
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths(["file.txt"]));
+
+        Assert.Equal(GitFileChangeStatus.Known, result.Status);
+        Assert.Equal(["file.txt"], result.Deleted);
+        Assert.Empty(result.Uncertain);
+    }
+
+    [Fact]
+    public void CompareFiles_StagedRename_IsRenamed()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        RunGit(repo, "mv", "file.txt", "moved.txt");
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths(["file.txt"]));
+
+        Assert.Equal(GitFileChangeStatus.Known, result.Status);
+        var renamed = Assert.Single(result.Renamed);
+        Assert.Equal("file.txt", renamed.From);
+        Assert.Equal("moved.txt", renamed.To);
+        Assert.Empty(result.Uncertain);
+    }
+
+    [Fact]
+    public void CompareFiles_EmptyBaseline_ReturnsKnownEmpty()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        CommitNewFile(repo, "second.txt", "second");
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths([]));
+
+        Assert.Equal(GitFileChangeStatus.Known, result.Status);
+        Assert.Empty(result.Modified);
+        Assert.Empty(result.Deleted);
+        Assert.Empty(result.Renamed);
+        Assert.Empty(result.Uncertain);
+    }
+
+    [Fact]
     public void Read_WhenGitUnavailable_ReturnsNull()
     {
         var repo = InitRepo();
