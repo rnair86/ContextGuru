@@ -7,6 +7,12 @@ public sealed record GitChangedPaths(IReadOnlyList<string> Paths, bool Truncated
 /// <remarks>A null <see cref="ChangedPaths"/> means Git status could not be read (unknown), distinct from an empty list (clean).</remarks>
 public sealed record GitRevision(string Commit, string? Branch, GitChangedPaths? ChangedPaths = null);
 
+/// <summary>How the current HEAD relates to the commit a handoff was saved at.</summary>
+public enum GitDriftStatus { Unchanged, Advanced, Behind, Diverged, Unknown }
+
+/// <summary>Drift between a saved commit and current HEAD. <c>AheadBy</c> is the commit distance for Advanced and Behind, null otherwise.</summary>
+public sealed record GitRevisionDrift(GitDriftStatus Status, string? SavedCommit, string? CurrentCommit, int? AheadBy);
+
 /// <summary>Reads the current Git revision for a resolved project folder without modifying repository state.</summary>
 public interface IGitRevisionReader
 {
@@ -14,4 +20,7 @@ public interface IGitRevisionReader
 
     /// <summary>Reads only the current branch name, or null when unavailable (no repository, detached HEAD, or read failure). Implementations must not do the full revision read's extra work, such as the changed-paths status scan.</summary>
     string? ReadBranch(string projectPath);
+
+    /// <summary>Compares a saved commit with current HEAD using ancestry checks, without modifying repository state. A null or unreadable saved commit, missing history, or unavailable repository reports <see cref="GitDriftStatus.Unknown"/> with whatever commits could be read.</summary>
+    GitRevisionDrift Compare(string projectPath, string? savedCommit);
 }

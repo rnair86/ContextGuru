@@ -30,6 +30,12 @@ public sealed record SuggestionResult(
     [property: JsonPropertyName("branch")] string? Branch,
     [property: JsonPropertyName("matches_current_branch")] bool MatchesCurrentBranch);
 
+public sealed record GitDriftResult(
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("saved_commit")] string? SavedCommit,
+    [property: JsonPropertyName("current_commit")] string? CurrentCommit,
+    [property: JsonPropertyName("ahead_by")] int? AheadBy);
+
 public sealed record GetContextFound(
     [property: JsonPropertyName("found")] bool Found,
     [property: JsonPropertyName("name")] string Name,
@@ -39,7 +45,8 @@ public sealed record GetContextFound(
     [property: JsonPropertyName("source_agent")] string? SourceAgent,
     [property: JsonPropertyName("project")] ProjectResult Project,
     [property: JsonPropertyName("agent_instructions")] string AgentInstructions,
-    [property: JsonPropertyName("suggestions")] IReadOnlyList<SuggestionResult> Suggestions);
+    [property: JsonPropertyName("suggestions")] IReadOnlyList<SuggestionResult> Suggestions,
+    [property: JsonPropertyName("git_drift")] GitDriftResult GitDrift);
 
 public sealed record GetContextNotFound(
     [property: JsonPropertyName("found")] bool Found,

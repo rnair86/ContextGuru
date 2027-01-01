@@ -36,8 +36,8 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
         {
             return null;
         }
-        var commit = RunReadOnly(gitPath, projectPath, environment, "rev-parse", "--verify", "HEAD");
-        if (commit is null || !IsFullCommitId(commit))
+        var commit = ReadHeadCommit(gitPath, projectPath, environment);
+        if (commit is null)
         {
             return null;
         }
@@ -45,6 +45,79 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
         var branch = ReadBranchName(gitPath, projectPath, environment);
         var changedPaths = ReadChangedPaths(gitPath, projectPath, environment);
         return new GitRevision(commit, branch, changedPaths);
+    }
+
+    public GitRevisionDrift Compare(string projectPath, string? savedCommit)
+    {
+        var (gitPath, environment) = FindGit(projectPath);
+        if (gitPath is null || environment is null)
+        {
+            return new GitRevisionDrift(GitDriftStatus.Unknown, savedCommit, null, null);
+        }
+
+        var head = ReadHeadCommit(gitPath, projectPath, environment);
+        if (head is null || savedCommit is null || !IsFullCommitId(savedCommit))
+        {
+            return new GitRevisionDrift(GitDriftStatus.Unknown, savedCommit, head, null);
+        }
+
+        var saved = savedCommit.ToLowerInvariant();
+        if (string.Equals(saved, head, StringComparison.Ordinal))
+        {
+            return new GitRevisionDrift(GitDriftStatus.Unchanged, savedCommit, head, null);
+        }
+
+        var savedIsAncestor = IsAncestor(gitPath, projectPath, environment, saved, head);
+        if (savedIsAncestor is null)
+        {
+            return new GitRevisionDrift(GitDriftStatus.Unknown, savedCommit, head, null);
+        }
+        if (savedIsAncestor.Value)
+        {
+            var ahead = CountCommits(gitPath, projectPath, environment, saved, head);
+            return ahead is null
+                ? new GitRevisionDrift(GitDriftStatus.Unknown, savedCommit, head, null)
+                : new GitRevisionDrift(ahead.Value == 0 ? GitDriftStatus.Unchanged : GitDriftStatus.Advanced, savedCommit, head, ahead.Value == 0 ? null : ahead.Value);
+        }
+
+        var headIsAncestor = IsAncestor(gitPath, projectPath, environment, head, saved);
+        if (headIsAncestor is null)
+        {
+            return new GitRevisionDrift(GitDriftStatus.Unknown, savedCommit, head, null);
+        }
+        if (headIsAncestor.Value)
+        {
+            var behind = CountCommits(gitPath, projectPath, environment, head, saved);
+            return behind is null
+                ? new GitRevisionDrift(GitDriftStatus.Unknown, savedCommit, head, null)
+                : new GitRevisionDrift(GitDriftStatus.Behind, savedCommit, head, behind.Value);
+        }
+
+        // Neither commit is an ancestor: a shared merge base means the histories forked (diverged); no merge base means shared history is missing (unknown).
+        var mergeBase = RunReadOnlyResult(gitPath, projectPath, environment, "merge-base", saved, head);
+        var status = mergeBase.ExitCode == 0 && IsFullCommitId(mergeBase.Stdout) ? GitDriftStatus.Diverged : GitDriftStatus.Unknown;
+        return new GitRevisionDrift(status, savedCommit, head, null);
+    }
+
+    string? ReadHeadCommit(string gitPath, string workingDirectory, IReadOnlyDictionary<string, string> environment)
+    {
+        var commit = RunReadOnly(gitPath, workingDirectory, environment, "rev-parse", "--verify", "HEAD");
+        return commit is not null && IsFullCommitId(commit) ? commit : null;
+    }
+
+    /// <summary>True when <paramref name="ancestor"/> is an ancestor of <paramref name="descendant"/>, false when it is not, null when Git cannot answer (for example a missing object).</summary>
+    bool? IsAncestor(string gitPath, string workingDirectory, IReadOnlyDictionary<string, string> environment, string ancestor, string descendant)
+    {
+        var result = RunReadOnlyResult(gitPath, workingDirectory, environment, "merge-base", "--is-ancestor", ancestor, descendant);
+        return result.ExitCode switch { 0 => true, 1 => false, _ => null };
+    }
+
+    int? CountCommits(string gitPath, string workingDirectory, IReadOnlyDictionary<string, string> environment, string from, string to)
+    {
+        var result = RunReadOnlyResult(gitPath, workingDirectory, environment, "rev-list", "--count", $"{from}..{to}");
+        return result.ExitCode == 0 && int.TryParse(result.Stdout, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var count) && count >= 0
+            ? count
+            : null;
     }
 
     /// <summary>Reads only the current branch via symbolic-ref. Unlike <see cref="Read"/>, this never runs the changed-paths status scan.</summary>
@@ -178,6 +251,12 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
 
     string? RunReadOnly(string gitPath, string workingDirectory, IReadOnlyDictionary<string, string> environment, params string[] commandArgs)
     {
+        var result = RunReadOnlyResult(gitPath, workingDirectory, environment, commandArgs);
+        return result.ExitCode == 0 ? result.Stdout : null;
+    }
+
+    (int ExitCode, string Stdout) RunReadOnlyResult(string gitPath, string workingDirectory, IReadOnlyDictionary<string, string> environment, params string[] commandArgs)
+    {
         try
         {
             var output = BoundedProcess.Run(
@@ -190,11 +269,11 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
                 environment,
                 ClearedEnvironment,
                 Encoding.UTF8);
-            return output.ExitCode == 0 ? output.Stdout.Trim() : null;
+            return (output.ExitCode, output.Stdout.Trim());
         }
         catch (Exception e) when (e is Win32Exception or IOException or OperationCanceledException or InvalidOperationException)
         {
-            return null;
+            return (-1, "");
         }
     }
 }
