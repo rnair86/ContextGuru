@@ -122,7 +122,7 @@ public sealed class HandoffGitTests : IDisposable
         var head = CommitNewFile(repo, "third.txt", "third");
         var reader = new HandoffGit();
 
-        var drift = reader.Compare(repo, saved);
+        var drift = reader.CompareToHead(repo, saved);
 
         Assert.Equal(GitDriftStatus.Advanced, drift.Status);
         Assert.Equal(2, drift.AheadBy);
@@ -138,7 +138,7 @@ public sealed class HandoffGitTests : IDisposable
         RunGit(repo, "checkout", "-b", "other");
         var reader = new HandoffGit();
 
-        var drift = reader.Compare(repo, saved);
+        var drift = reader.CompareToHead(repo, saved);
 
         Assert.Equal(GitDriftStatus.Unchanged, drift.Status);
         Assert.Null(drift.AheadBy);
@@ -153,7 +153,7 @@ public sealed class HandoffGitTests : IDisposable
         var missing = new string('f', 40);
         var reader = new HandoffGit();
 
-        var drift = reader.Compare(repo, missing);
+        var drift = reader.CompareToHead(repo, missing);
 
         Assert.Equal(GitDriftStatus.Unknown, drift.Status);
         Assert.Null(drift.AheadBy);
@@ -171,7 +171,7 @@ public sealed class HandoffGitTests : IDisposable
         var head = CommitNewFile(repo, "main.txt", "main work");
         var reader = new HandoffGit();
 
-        var drift = reader.Compare(repo, saved);
+        var drift = reader.CompareToHead(repo, saved);
 
         Assert.Equal(GitDriftStatus.Diverged, drift.Status);
         Assert.Null(drift.AheadBy);
@@ -188,7 +188,7 @@ public sealed class HandoffGitTests : IDisposable
         RunGit(repo, "checkout", "--detach", older);
         var reader = new HandoffGit();
 
-        var drift = reader.Compare(repo, saved);
+        var drift = reader.CompareToHead(repo, saved);
 
         Assert.Equal(GitDriftStatus.Behind, drift.Status);
         Assert.Equal(1, drift.AheadBy);
@@ -202,7 +202,7 @@ public sealed class HandoffGitTests : IDisposable
         var head = RunGit(repo, "rev-parse", "--verify", "HEAD");
         var reader = new HandoffGit();
 
-        var drift = reader.Compare(repo, null);
+        var drift = reader.CompareToHead(repo, null);
 
         Assert.Equal(GitDriftStatus.Unknown, drift.Status);
         Assert.Null(drift.SavedCommit);
@@ -216,11 +216,27 @@ public sealed class HandoffGitTests : IDisposable
         Directory.CreateDirectory(plain);
         var reader = new HandoffGit();
 
-        var drift = reader.Compare(plain, new string('a', 40));
+        var drift = reader.CompareToHead(plain, new string('a', 40));
 
         Assert.Equal(GitDriftStatus.Unknown, drift.Status);
         Assert.Null(drift.CurrentCommit);
         Assert.Equal(new string('a', 40), drift.SavedCommit);
+    }
+
+    [Fact]
+    public void CompareToHead_InvalidSavedCommit_UnknownWithoutResolvingIt()
+    {
+        var repo = InitRepo();
+        var head = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        var reader = new HandoffGit();
+
+        // "main" is a resolvable ref name pointing at HEAD; a stored commit value must be a full commit id, never resolved as a ref.
+        var drift = reader.CompareToHead(repo, "main");
+
+        Assert.Equal(GitDriftStatus.Unknown, drift.Status);
+        Assert.Null(drift.AheadBy);
+        Assert.Equal("main", drift.SavedCommit);
+        Assert.Equal(head, drift.CurrentCommit);
     }
 
     [Fact]

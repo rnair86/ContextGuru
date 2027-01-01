@@ -47,7 +47,7 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
         return new GitRevision(commit, branch, changedPaths);
     }
 
-    public GitRevisionDrift Compare(string projectPath, string? savedCommit)
+    public GitRevisionDrift CompareToHead(string projectPath, string? savedCommit)
     {
         var (gitPath, environment) = FindGit(projectPath);
         if (gitPath is null || environment is null)

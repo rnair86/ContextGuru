@@ -91,7 +91,7 @@ public sealed class ContextOperations(
             var id = Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant();
             var wrapped = $"<<<HANDOFF {id} BEGIN>>>\n{record.Body}\n<<<HANDOFF {id} END>>>";
             var savedCommit = HandoffTemplate.GitRevisionCommit(record.Body);
-            var drift = gitRevisionReader?.Compare(project.Path, savedCommit)
+            var drift = gitRevisionReader?.CompareToHead(project.Path, savedCommit)
                 ?? new GitRevisionDrift(GitDriftStatus.Unknown, savedCommit, null, null);
             return OperationOutcome<GetContextOutput>.Ok(new GetContextOutput(project, new FoundContext(record, wrapped, AgentInstructions), BuildSuggestions(project, record), drift));
         }, ct);

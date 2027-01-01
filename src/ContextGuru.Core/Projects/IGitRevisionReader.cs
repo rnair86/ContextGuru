@@ -22,5 +22,5 @@ public interface IGitRevisionReader
     string? ReadBranch(string projectPath);
 
     /// <summary>Compares a saved commit with current HEAD using ancestry checks, without modifying repository state. A null or unreadable saved commit, missing history, or unavailable repository reports <see cref="GitDriftStatus.Unknown"/> with whatever commits could be read.</summary>
-    GitRevisionDrift Compare(string projectPath, string? savedCommit);
+    GitRevisionDrift CompareToHead(string projectPath, string? savedCommit);
 }

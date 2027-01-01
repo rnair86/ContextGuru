@@ -506,7 +506,7 @@ public partial class ContextOperationsTests
 
         public string? ReadBranch(string projectPath) => revision?.Branch;
 
-        public GitRevisionDrift Compare(string projectPath, string? savedCommit) =>
+        public GitRevisionDrift CompareToHead(string projectPath, string? savedCommit) =>
             drift ?? new GitRevisionDrift(GitDriftStatus.Unknown, savedCommit, revision?.Commit, null);
     }
 
