@@ -58,7 +58,7 @@ public static class ContextLister
         catch (Exception e)
         {
             // GuardAsync turns known failures into outcomes; anything else (for example a missing table) still reports cleanly here.
-            error.WriteLine(e.Message);
+            error.WriteLine(PrintableMultiline(e.Message));
             return 1;
         }
     }
