@@ -249,6 +249,65 @@ public class ServerHostTests
     }
 
     [Fact]
+    public async Task Show_WithName_PrintsHeaderSummaryAndDelimitedBody()
+    {
+        using var dir = new TempDir();
+        var repo = dir.Sub("repo");
+        Directory.CreateDirectory(Path.Combine(repo, ".git"));
+        var db = Path.Combine(dir.Path, "c.db");
+        Migrations.Run(db);
+        var repoProject = new FileSystemProjectResolver().Resolve(null, [], repo);
+        var time = new FixedTimeProvider { Now = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero) };
+        var store = new SqliteContextStore(db, time);
+        store.Save(repoProject, "older-handoff", "Older summary", "OLDERBODYSECRET", null);
+        time.Now = new DateTimeOffset(2026, 1, 3, 4, 5, 6, TimeSpan.Zero);
+        store.Save(repoProject, "newer-handoff", "Newer summary", "NEWERBODYSECRET", "claude");
+
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "show", "older-handoff"], workingFolder: repo);
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(0, exit.ExitCode);
+        Assert.Equal("", exit.Stderr);
+        var lines = exit.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal("older-handoff  -  2026-01-02 03:04:05", lines[0]);
+        Assert.Equal("Older summary", lines[1]);
+        Assert.Matches(@"^<<<HANDOFF ([0-9a-f]+) BEGIN>>>$", lines[2]);
+        Assert.Contains("OLDERBODYSECRET", exit.Stdout);
+        Assert.Equal($"<<<HANDOFF {lines[2].Split(' ')[1]} END>>>", lines[^1].TrimEnd('\r'));
+        Assert.DoesNotContain("NEWERBODYSECRET", exit.Stdout);
+        Assert.DoesNotContain("Newer summary", exit.Stdout);
+        Assert.DoesNotContain("newer-handoff", exit.Stdout);
+    }
+
+    [Fact]
+    public async Task Show_WithOmittedName_PrintsLatest()
+    {
+        using var dir = new TempDir();
+        var repo = dir.Sub("repo");
+        Directory.CreateDirectory(Path.Combine(repo, ".git"));
+        var db = Path.Combine(dir.Path, "c.db");
+        Migrations.Run(db);
+        var repoProject = new FileSystemProjectResolver().Resolve(null, [], repo);
+        var time = new FixedTimeProvider { Now = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero) };
+        var store = new SqliteContextStore(db, time);
+        store.Save(repoProject, "older-handoff", "Older summary", "OLDERBODYSECRET", null);
+        time.Now = new DateTimeOffset(2026, 1, 3, 4, 5, 6, TimeSpan.Zero);
+        store.Save(repoProject, "newer-handoff", "Newer summary", "NEWERBODYSECRET", "claude");
+
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "show"], workingFolder: repo);
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(0, exit.ExitCode);
+        Assert.Equal("", exit.Stderr);
+        var lines = exit.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal("newer-handoff  claude  2026-01-03 04:05:06", lines[0]);
+        Assert.Equal("Newer summary", lines[1]);
+        Assert.Contains("NEWERBODYSECRET", exit.Stdout);
+        Assert.DoesNotContain("OLDERBODYSECRET", exit.Stdout);
+        Assert.DoesNotContain("Older summary", exit.Stdout);
+    }
+
+    [Fact]
     public async Task BareListForm_PrintsUsageToStderr_ExitCode2()
     {
         using var dir = new TempDir();

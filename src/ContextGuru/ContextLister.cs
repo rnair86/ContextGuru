@@ -58,7 +58,7 @@ public static class ContextLister
     }
 
     /// <summary>Replaces terminal control, separator, and format characters in stored text with spaces, so a printed line cannot spoof terminal output. Invalid runes become replacements; ZWNJ and ZWJ are kept because scripts and emoji use them legitimately.</summary>
-    static string Printable(string value)
+    internal static string Printable(string value)
     {
         var builder = new StringBuilder(value.Length);
         foreach (var rune in value.EnumerateRunes())
