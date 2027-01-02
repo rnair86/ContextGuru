@@ -27,9 +27,14 @@ if (args is ["install" or "uninstall" or "agents", ..])
     return Installer.Run(args, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Console.Out, Console.Error);
 }
 
+if (args is ["list"])
+{
+    return await ContextLister.RunAsync(Console.Out, Console.Error);
+}
+
 if (args.Length > 0)
 {
-    Console.Error.WriteLine($"Usage: contextguru [--doctor | install|uninstall --agent {Installer.AgentChoices} | install --all [--dry-run] | doctor --agent {Installer.AgentChoices} | agents --list]");
+    Console.Error.WriteLine($"Usage: contextguru [--doctor | install|uninstall --agent {Installer.AgentChoices} | install --all [--dry-run] | doctor --agent {Installer.AgentChoices} | agents --list | list]");
     return 2;
 }
 

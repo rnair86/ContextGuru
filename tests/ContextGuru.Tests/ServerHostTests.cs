@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using ContextGuru.Core.Storage;
+using ContextGuru.Infrastructure.Projects;
 using ContextGuru.Infrastructure.Storage;
 using Microsoft.Data.Sqlite;
 
@@ -133,5 +134,78 @@ public class ServerHostTests
         p.StandardInput.Close();
         var exit = await p.WaitForExitAsync();
         Assert.DoesNotContain("SECRETPAYLOAD", exit.Stderr);
+    }
+
+    [Fact]
+    public async Task List_WithSavedHandoffs_PrintsNewestFirstMetadataWithoutBodies_AndOnlyCurrentProject()
+    {
+        using var dir = new TempDir();
+        var repo = dir.Sub("repo");
+        Directory.CreateDirectory(Path.Combine(repo, ".git"));
+        var other = dir.Sub("other");
+        var db = Path.Combine(dir.Path, "c.db");
+        Migrations.Run(db);
+        var resolver = new FileSystemProjectResolver();
+        var repoProject = resolver.Resolve(null, [], repo);
+        var otherProject = resolver.Resolve(null, [], other);
+        var time = new FixedTimeProvider { Now = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero) };
+        var store = new SqliteContextStore(db, time);
+        store.Save(repoProject, "older-handoff", "Older summary", "OLDERBODYSECRET", null);
+        time.Now = new DateTimeOffset(2026, 1, 3, 4, 5, 6, TimeSpan.Zero);
+        store.Save(repoProject, "newer-handoff", "Newer summary", "NEWERBODYSECRET", "claude");
+        store.Save(otherProject, "other-project-handoff", "Other summary", "OTHERBODYSECRET", "codex");
+
+        await using var p = ServerProcess.Start(db, args: ["list"], workingFolder: repo);
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(0, exit.ExitCode);
+        Assert.Equal("", exit.Stderr);
+        var lines = exit.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal(2, lines.Length);
+        Assert.Contains("newer-handoff", lines[0]);
+        Assert.Contains("claude", lines[0]);
+        Assert.Contains("2026-01-03 04:05:06", lines[0]);
+        Assert.Contains("Newer summary", lines[0]);
+        Assert.Contains("older-handoff", lines[1]);
+        Assert.Contains("2026-01-02 03:04:05", lines[1]);
+        Assert.Contains("Older summary", lines[1]);
+        Assert.Contains(" - ", $" {lines[1]} ");
+        Assert.DoesNotContain("NEWERBODYSECRET", exit.Stdout);
+        Assert.DoesNotContain("OLDERBODYSECRET", exit.Stdout);
+        Assert.DoesNotContain("other-project-handoff", exit.Stdout);
+        Assert.DoesNotContain("OTHERBODYSECRET", exit.Stdout);
+        Assert.True(exit.Stdout.IndexOf("newer-handoff", StringComparison.Ordinal) < exit.Stdout.IndexOf("older-handoff", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task List_WithNewerSchema_ExitsNonzeroWithErrorOnStderr()
+    {
+        using var dir = new TempDir();
+        var db = Path.Combine(dir.Path, "c.db");
+        using (var c = Migrations.Open(db))
+        {
+            using var cmd = new SqliteCommand("PRAGMA user_version=99", c);
+            cmd.ExecuteNonQuery();
+        }
+
+        await using var p = ServerProcess.Start(db, args: ["list"], workingFolder: dir.Sub("work"));
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(1, exit.ExitCode);
+        Assert.True(string.IsNullOrWhiteSpace(exit.Stdout), exit.Stdout);
+        Assert.Contains("schema is version 99", exit.Stderr);
+    }
+
+    [Fact]
+    public async Task List_WithEmptyProject_ExitsZeroWithEmptyState()
+    {
+        using var dir = new TempDir();
+        var db = Path.Combine(dir.Path, "c.db");
+
+        await using var p = ServerProcess.Start(db, args: ["list"], workingFolder: dir.Sub("work"));
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(0, exit.ExitCode);
+        Assert.Contains("No handoffs found.", exit.Stdout);
     }
 }
