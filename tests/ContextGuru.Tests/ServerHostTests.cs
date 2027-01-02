@@ -406,6 +406,109 @@ public class ServerHostTests
     }
 
     [Fact]
+    public async Task Search_BodyMatchOnlyInItsProject_PrintsMetadataWithoutBodies()
+    {
+        using var dir = new TempDir();
+        var repo = dir.Sub("repo");
+        Directory.CreateDirectory(Path.Combine(repo, ".git"));
+        var other = dir.Sub("other");
+        var db = Path.Combine(dir.Path, "c.db");
+        Migrations.Run(db);
+        var resolver = new FileSystemProjectResolver();
+        var repoProject = resolver.Resolve(null, [], repo);
+        var otherProject = resolver.Resolve(null, [], other);
+        var time = new FixedTimeProvider { Now = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero) };
+        var store = new SqliteContextStore(db, time);
+        store.Save(repoProject, "repo-hit", "Repo summary", "contains needle REPOSECRET", "claude");
+        time.Now = new DateTimeOffset(2026, 1, 3, 4, 5, 6, TimeSpan.Zero);
+        store.Save(repoProject, "repo-miss", "Other summary", "plain body", null);
+        store.Save(otherProject, "other-hit", "Other summary", "contains needle OTHERSECRET", "codex");
+
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--search", "needle"], workingFolder: repo);
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(0, exit.ExitCode);
+        Assert.Equal("", exit.Stderr);
+        var lines = exit.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal(["repo-hit  claude  2026-01-02 03:04:05  Repo summary"], lines);
+        Assert.DoesNotContain("REPOSECRET", exit.Stdout);
+        Assert.DoesNotContain("OTHERSECRET", exit.Stdout);
+        Assert.DoesNotContain("other-hit", exit.Stdout);
+        Assert.DoesNotContain("needle", exit.Stdout);
+    }
+
+    [Fact]
+    public async Task Search_PercentQuery_MatchesLiterally()
+    {
+        using var dir = new TempDir();
+        var repo = dir.Sub("repo");
+        Directory.CreateDirectory(Path.Combine(repo, ".git"));
+        var db = Path.Combine(dir.Path, "c.db");
+        Migrations.Run(db);
+        var project = new FileSystemProjectResolver().Resolve(null, [], repo);
+        var time = new FixedTimeProvider { Now = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero) };
+        var store = new SqliteContextStore(db, time);
+        store.Save(project, "pct-match", "done 50% now", "plain body", null);
+        time.Now = new DateTimeOffset(2026, 1, 3, 4, 5, 6, TimeSpan.Zero);
+        store.Save(project, "five-hundred", "done 500 now", "plain body", null);
+
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--search", "50%"], workingFolder: repo);
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(0, exit.ExitCode);
+        Assert.Equal("", exit.Stderr);
+        var lines = exit.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal(["pct-match  -  2026-01-02 03:04:05  done 50% now"], lines);
+    }
+
+    [Fact]
+    public async Task Search_IsCaseSensitiveAndNewestFirst()
+    {
+        using var dir = new TempDir();
+        var repo = dir.Sub("repo");
+        Directory.CreateDirectory(Path.Combine(repo, ".git"));
+        var db = Path.Combine(dir.Path, "c.db");
+        Migrations.Run(db);
+        var project = new FileSystemProjectResolver().Resolve(null, [], repo);
+        var time = new FixedTimeProvider { Now = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero) };
+        var store = new SqliteContextStore(db, time);
+        store.Save(project, "lower-old", "needle old", "plain body", null);
+        time.Now = new DateTimeOffset(2026, 1, 3, 4, 5, 6, TimeSpan.Zero);
+        store.Save(project, "mixed-mid", "Needle mid", "plain body", null);
+        time.Now = new DateTimeOffset(2026, 1, 4, 4, 5, 6, TimeSpan.Zero);
+        store.Save(project, "needle-new", "plain summary", "plain body", "claude");
+
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--search", "needle"], workingFolder: repo);
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(0, exit.ExitCode);
+        Assert.Equal("", exit.Stderr);
+        var lines = exit.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal(
+            ["needle-new  claude  2026-01-04 04:05:06  plain summary", "lower-old  -  2026-01-02 03:04:05  needle old"],
+            lines);
+    }
+
+    [Fact]
+    public async Task Search_WithNoMatches_ExitsZeroWithEmptyState()
+    {
+        using var dir = new TempDir();
+        var repo = dir.Sub("repo");
+        Directory.CreateDirectory(Path.Combine(repo, ".git"));
+        var db = Path.Combine(dir.Path, "c.db");
+        Migrations.Run(db);
+        var project = new FileSystemProjectResolver().Resolve(null, [], repo);
+        var store = new SqliteContextStore(db, TimeProvider.System);
+        store.Save(project, "existing", "Existing summary", "plain body", null);
+
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--search", "absent"], workingFolder: repo);
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(0, exit.ExitCode);
+        Assert.Contains("No handoffs found.", exit.Stdout);
+    }
+
+    [Fact]
     public async Task BareShowForm_PrintsUsageToStderr_ExitCode2()
     {
         using var dir = new TempDir();
