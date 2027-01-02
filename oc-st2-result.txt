@@ -1,0 +1,4 @@
+ST3 [Nit][regression] tests/ContextGuru.Tests/HandoffGitTests.cs:502: Comment claims "git status has no copy-detection switch, so no real status run emits a C entry", which is wrong (verified on git 2.56.1: `status.renames=copies` with a staged copy emits `C  copy.txt\0file.txt\0`, the exact shape the test feeds). Why: misleads future readers into thinking the classifier's `C` branch is unreachable from real status output. Fix: reword to say `git status` only emits `C` when `status.renames=copies` is configured, so a direct classifier input is simpler than a config-dependent repo test.
+
+Declined to judge: None
+Verdict: Approve

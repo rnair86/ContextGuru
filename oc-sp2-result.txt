@@ -1,0 +1,5 @@
+ST2 [Nit][pre-existing] tests/ContextGuru.Tests/ContextOperationsTests.cs:567: The test fake still builds its default unknown result with `new GitFileChanges(GitFileChangesStatus.Unknown, [], [], [], [])` instead of the new `GitFileChanges.Unknown` factory. Why: leaves one manual construction of the "unknown, all empty" value outside the factory that now owns that meaning. Fix: replace it with `GitFileChanges.Unknown` when this test next changes.
+
+Declined to judge: None
+
+Verdict: Approve

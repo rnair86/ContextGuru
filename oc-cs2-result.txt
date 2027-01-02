@@ -1,0 +1,10 @@
+CS4: none. CS1 fixed (direct classifier test kills the `isCopy=false` mutant); CS2 fixed (staged deletion test kills the `y == 'D'` mutant); CS3 unchanged. ST1 factory refactor (`GitFileChanges.Unknown`/`KnownEmpty`) is behavior-neutral: baseline run of HandoffGitTests + ContextOperationsTests at HEAD passed 92/92.
+
+Mutation results:
+- (1) `isCopy = false`: KILLED by `ClassifyWorktree_CopyDestinationInBaseline_IsUncertainNotRenamed` (1 failed, 61 passed).
+- (2) `x == 'D' || y == 'D'` changed to `y == 'D'`: KILLED by `CompareFiles_StagedDeletedBaselinePath_IsDeleted` (1 failed, 61 passed).
+- Restored with `git checkout --` after each; detached worktree removed without force.
+
+Declined to judge: None
+
+Verdict: Approve

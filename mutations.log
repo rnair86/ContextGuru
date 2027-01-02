@@ -1,0 +1,13 @@
+Mutation checks for issue #75 (file_changes flagging)
+=====================================================
+Stage 1 self-review (own subagents, Medium), HandoffGitTests filter, baseline 54 passed:
+- Truncated-baseline guard removed (`|| savedChangedPaths.Truncated`): KILLED by CompareFiles_TruncatedBaseline_ReturnsUnknown.
+- Commit-wins skip dropped (`classified.Contains(path) ||` in ClassifyWorktree): SURVIVED -> finding CS1. Fixed with CompareFiles_CommittedModifiedThenDirtied_OnlyModified.
+- Committed-add classification (`case 'A':` removed): SURVIVED -> finding CS2. Fixed with CompareFiles_CommittedAdd_ReportedModified.
+Stage 1 re-review (delta, detached worktree at ddc3659): both surviving mutants re-run and KILLED (each 1 expected failure, rest green).
+External review (OpenCode DeepSeek V4.1 Flash, high effort), HandoffGitTests 60 passed baseline:
+- Committed rename destination check (`baseline.Contains(from) || baseline.Contains(to)` -> from only): KILLED by CompareFiles_CommittedRenameIntoBaselinePath_Reported (FYI CS3).
+- Worktree copy branch (`isCopy = false`): SURVIVED -> external CS1. Fixed with direct ClassifyWorktree copy test (git status copy emission is config-dependent).
+- Staged deletion (`if (x == 'D' || y == 'D')` -> `y == 'D'`): SURVIVED -> external CS2. Fixed with CompareFiles_StagedDeletedBaselinePath_IsDeleted.
+External re-review (delta at b93bfd8): both mutants re-run and KILLED (1 failed, 61 passed each). Baseline HandoffGitTests + ContextOperationsTests 92/92 passed at that head.
+Final head 72b06a16eb2343acddde3b3a00a8951fd7e5b857 adds two comment/factory Nits only (verified by the targeted and full runs in build-final.log / filechanges-tests.log).

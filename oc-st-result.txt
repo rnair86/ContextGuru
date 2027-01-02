@@ -1,0 +1,5 @@
+ST1 [Optional][regression] src/ContextGuru.Core/Operations/ContextOperations.cs:18: Possible Duplicated Code heuristic: `UnknownFileChanges` is repeated verbatim in `HandoffGit.cs:106`, and the known-empty construction in `HandoffGit.cs:120` repeats the same record shape. Why: the same result fixture is now defined in two layers and can drift as `GitFileChanges` grows. Fix: add `Unknown` and `KnownEmpty` static factories on `GitFileChanges` and call them from both layers.
+
+Declined to judge: None
+
+Verdict: Approve

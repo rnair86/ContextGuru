@@ -1,0 +1,9 @@
+CS1 [Required][regression] src/ContextGuru.Infrastructure/Projects/HandoffGit.cs:329: Mutation check survived: replacing `var isCopy = x == 'C' || y == 'C';` with `var isCopy = false;` left all 60 HandoffGitTests green. Why: the spec requires a worktree copy whose destination is in the baseline to report as `uncertain`, and no test exercises a copy status entry, so a regression in the copy branch at lines 329-341 ships unnoticed. Fix: add a HandoffGitTests case that creates a worktree copy (`status.renames=copies`, destination in the baseline) and asserts the destination is in `Uncertain` and not in `Renamed`.
+
+CS2 [Required][regression] src/ContextGuru.Infrastructure/Projects/HandoffGit.cs:348: Mutation check survived: changing `if (x == 'D' || y == 'D')` to `if (y == 'D')` left all 60 HandoffGitTests green. Why: only unstaged worktree deletion (`y == 'D'`) is covered; a staged deletion (`D `, `x == 'D'`) of a baseline path would report as `uncertain` instead of `deleted`. Fix: add a test that stages deletion of a baseline path (`git rm` or `git add -A`, no commit) and asserts it appears in `Deleted`.
+
+CS3 [FYI][regression] src/ContextGuru.Infrastructure/Projects/HandoffGit.cs:238: Mutation check killed: changing `if (baseline.Contains(from) || baseline.Contains(to))` to `if (baseline.Contains(from))` failed `CompareFiles_CommittedRenameIntoBaselinePath_Reported`; committed rename destination coverage exists.
+
+Declined to judge: None
+
+Verdict: Request changes
