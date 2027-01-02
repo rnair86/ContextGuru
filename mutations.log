@@ -1,0 +1,5 @@
+Issue #77 mutation / red checks (author-run at the reviewed heads)
+1. Body sanitizer red (slice c, 15cdf92 context): Show_WithControlCharacters_SanitizesSummaryAndBody failed because ESC was found in body stdout before the multiline sanitizer; green after (show + list sanitizer tests 2/2).
+2. Error-text red (QA1, before 56d16f0): Show_WithControlName_ExitsOneWithCleanStderr failed - Assert.DoesNotContain found ESC at pos 9 in stderr: "Name "bad<ESC>esc-name" is not valid. Use low..." (ServerHostTests run: 1 failed / 23 passed). Green after PrintableMultiline on show error writes: 24/24 ServerHostTests passed.
+3. Header mutant (QA2, after 56d16f0 fix present): removed ContextLister.Printable(...) from the ContextShower header line (raw record.Name / record.SourceAgent), ran FullyQualifiedName~Show_WithControlCharacters - Failed: 1, Passed: 0 (mutant killed). Restored Printable header; ServerHostTests 24/24 passed; committed as 56d16f0.
+4. Rename red (631ad06): all 9 show tests failed against the form A (`handoffs show`) code after tests were switched to form C (`handoffs --show`). Green after the dispatch rename: 9/9 passed.
