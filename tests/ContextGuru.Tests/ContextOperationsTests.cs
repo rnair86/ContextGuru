@@ -423,6 +423,21 @@ public partial class ContextOperationsTests
     }
 
     [Fact]
+    public async Task Search_ReturnsMatchingItemsForResolvedProject()
+    {
+        var store = new FakeContextStore();
+        store.Seed("one", "first", ValidBody + "needle");
+        store.Seed("two", "second", ValidBody);
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver());
+
+        var outcome = await ops.SearchAsync("needle", projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        Assert.Equal("/repo", outcome.Value!.Project.Path);
+        Assert.Equal(["one"], outcome.Value.Items.Select(i => i.Name));
+    }
+
+    [Fact]
     public async Task Save_WithGitRevision_AppendsVersionedSection()
     {
         var store = new FakeContextStore();

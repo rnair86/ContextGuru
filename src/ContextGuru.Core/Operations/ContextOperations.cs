@@ -140,6 +140,25 @@ public sealed class ContextOperations(
             return OperationOutcome<ListContextsOutput>.Ok(new ListContextsOutput(project, items));
         }, ct);
 
+    public Task<OperationOutcome<ListContextsOutput>> SearchAsync(
+        string query,
+        string? projectPath = null,
+        Func<CancellationToken, Task<IReadOnlyList<string>>>? getRoots = null,
+        string? workingFolder = null,
+        CancellationToken ct = default) =>
+        GuardAsync(async () =>
+        {
+            List<string> problems = [];
+            var project = await ResolveProjectAsync(projectPath, getRoots, workingFolder, problems, ct);
+            if (project is null)
+            {
+                return OperationOutcome<ListContextsOutput>.Error(string.Join('\n', problems));
+            }
+
+            var items = store.Search(project, query);
+            return OperationOutcome<ListContextsOutput>.Ok(new ListContextsOutput(project, items));
+        }, ct);
+
     public Task<OperationOutcome<RemoveContextOutput>> RemoveAsync(
         string? name = null,
         string? projectPath = null,
