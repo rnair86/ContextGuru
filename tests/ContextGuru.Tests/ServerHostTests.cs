@@ -509,6 +509,39 @@ public class ServerHostTests
     }
 
     [Fact]
+    public async Task SearchWithBlankQuery_PrintsUsageToStderr_ExitCode2()
+    {
+        using var dir = new TempDir();
+        await using var p = ServerProcess.Start(Path.Combine(dir.Path, "c.db"), args: ["handoffs", "--search", "   "]);
+        var exit = await p.WaitForExitAsync();
+        Assert.Equal(2, exit.ExitCode);
+        Assert.Contains("handoffs --search", exit.Stderr);
+        Assert.Equal("", exit.Stdout);
+    }
+
+    [Fact]
+    public async Task SearchWithMissingQuery_PrintsUsageToStderr_ExitCode2()
+    {
+        using var dir = new TempDir();
+        await using var p = ServerProcess.Start(Path.Combine(dir.Path, "c.db"), args: ["handoffs", "--search"]);
+        var exit = await p.WaitForExitAsync();
+        Assert.Equal(2, exit.ExitCode);
+        Assert.Contains("handoffs --search", exit.Stderr);
+        Assert.Equal("", exit.Stdout);
+    }
+
+    [Fact]
+    public async Task SearchWithExtraArguments_PrintsUsageToStderr_ExitCode2()
+    {
+        using var dir = new TempDir();
+        await using var p = ServerProcess.Start(Path.Combine(dir.Path, "c.db"), args: ["handoffs", "--search", "needle", "extra"]);
+        var exit = await p.WaitForExitAsync();
+        Assert.Equal(2, exit.ExitCode);
+        Assert.Contains("handoffs --search", exit.Stderr);
+        Assert.Equal("", exit.Stdout);
+    }
+
+    [Fact]
     public async Task BareShowForm_PrintsUsageToStderr_ExitCode2()
     {
         using var dir = new TempDir();

@@ -46,7 +46,7 @@ if (args is ["handoffs", "--show", var showName])
     return await ContextShower.RunAsync(Console.Out, Console.Error, showName);
 }
 
-if (args is ["handoffs", "--search", var searchQuery])
+if (args is ["handoffs", "--search", var searchQuery] && !string.IsNullOrWhiteSpace(searchQuery))
 {
     Console.OutputEncoding = System.Text.Encoding.UTF8;
     return await ContextSearcher.RunAsync(Console.Out, Console.Error, searchQuery);
