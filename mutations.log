@@ -1,0 +1,16 @@
+Issue #78 mutation checks (all mutants killed; worktrees removed without force)
+Stage 1 CS (own subagent, at 82b85c9, baseline 14/14 search tests):
+- Drop `!` in Program.cs blank guard: killed, 5 failures incl. SearchWithBlankQuery_PrintsUsageToStderr_ExitCode2.
+- Body arm instr(body, @q) > 0 changed to = 0: killed, 7 failures incl. Search_BodyMatchOnlyInItsProject_PrintsMetadataWithoutBodies.
+- Project scope AND changed to OR: killed, 7 failures incl. Search_BodyMatchOnlyInItsProject_PrintsMetadataWithoutBodies and Search_MatchesNameSummaryAndBody_NewestFirst_AndProjectScoped.
+Stage 2 external CS round 1 (OpenCode, at 82b85c9, baseline 14/14):
+- Drop `!` from blank-query guard: killed by 5 tests incl. SearchWithBlankQuery_PrintsUsageToStderr_ExitCode2.
+- OR arms changed to AND between name and summary: killed by 5 tests incl. Search_MatchesNameSummaryAndBody_NewestFirst_AndProjectScoped.
+- Project filter AND changed to OR: killed by 7 tests incl. Search_BodyMatchOnlyInItsProject_PrintsMetadataWithoutBodies.
+Round-2 author checks (at 3295e70):
+- Catch test red before fix: RunListLikeAsync_ThrowingQuery_SanitizesStderr failed, ESC found at pos 4 in stderr ("boom<ESC>FAKE..."); green after PrintableMultiline(e.Message).
+- Outcome mutant: reverting PrintableMultiline(errorMessage) to raw at ContextLister.cs:41 killed by RunListLikeAsync_OutcomeError_SanitizesStderr (1 failed / 0 passed); restored.
+Stage 2 external CS round 2 (OpenCode, at 3295e70, baseline full suite 728/728 in mutation worktree):
+- Line 41 reverted to raw errorMessage: killed (ESC at pos 3 in new outcome test).
+- Line 61 reverted to raw e.Message: killed (ESC at pos 4 in new throwing test).
+TDD reds (author): store Search tests CS1061 (method missing); operations SearchAsync CS1061; terminal search host tests exit 2 before dispatch; blank-query usage test exit 0 before the whitespace guard.
