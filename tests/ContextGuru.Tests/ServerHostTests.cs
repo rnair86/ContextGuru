@@ -162,14 +162,8 @@ public class ServerHostTests
         Assert.Equal("", exit.Stderr);
         var lines = exit.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         Assert.Equal(2, lines.Length);
-        Assert.Contains("newer-handoff", lines[0]);
-        Assert.Contains("claude", lines[0]);
-        Assert.Contains("2026-01-03 04:05:06", lines[0]);
-        Assert.Contains("Newer summary", lines[0]);
-        Assert.Contains("older-handoff", lines[1]);
-        Assert.Contains("2026-01-02 03:04:05", lines[1]);
-        Assert.Contains("Older summary", lines[1]);
-        Assert.Contains(" - ", $" {lines[1]} ");
+        Assert.Equal("newer-handoff  claude  2026-01-03 04:05:06  Newer summary", lines[0]);
+        Assert.Equal("older-handoff  -  2026-01-02 03:04:05  Older summary", lines[1]);
         Assert.DoesNotContain("NEWERBODYSECRET", exit.Stdout);
         Assert.DoesNotContain("OLDERBODYSECRET", exit.Stdout);
         Assert.DoesNotContain("other-project-handoff", exit.Stdout);
@@ -194,6 +188,50 @@ public class ServerHostTests
         Assert.Equal(1, exit.ExitCode);
         Assert.True(string.IsNullOrWhiteSpace(exit.Stdout), exit.Stdout);
         Assert.Contains("schema is version 99", exit.Stderr);
+    }
+
+    [Fact]
+    public async Task List_WithMissingContextsTable_ExitsOneWithErrorOnStderr()
+    {
+        using var dir = new TempDir();
+        var db = Path.Combine(dir.Path, "c.db");
+        // At the latest schema version with no tables: migration is a no-op, so the store read itself fails.
+        using (var c = Migrations.Open(db))
+        {
+            using var cmd = new SqliteCommand("PRAGMA user_version=1", c);
+            cmd.ExecuteNonQuery();
+        }
+
+        await using var p = ServerProcess.Start(db, args: ["list"], workingFolder: dir.Sub("work"));
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(1, exit.ExitCode);
+        Assert.True(string.IsNullOrWhiteSpace(exit.Stdout), exit.Stdout);
+        Assert.Contains("no such table", exit.Stderr, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task List_WithControlCharactersInStoredText_SanitizesPrintedFields()
+    {
+        using var dir = new TempDir();
+        var repo = dir.Sub("repo");
+        Directory.CreateDirectory(Path.Combine(repo, ".git"));
+        var db = Path.Combine(dir.Path, "c.db");
+        Migrations.Run(db);
+        var project = new FileSystemProjectResolver().Resolve(null, [], repo);
+        var store = new SqliteContextStore(db, TimeProvider.System);
+        store.Save(project, "esc-handoff", "bad\u001b[31mRED\u0007 summary", "## Goal\nx", "evil\nFAKE-LINE");
+
+        await using var p = ServerProcess.Start(db, args: ["list"], workingFolder: repo);
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(0, exit.ExitCode);
+        Assert.DoesNotContain("\u001b", exit.Stdout, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u0007", exit.Stdout, StringComparison.Ordinal);
+        var lines = exit.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var line = Assert.Single(lines);
+        Assert.Contains("FAKE-LINE", line);
+        Assert.Contains("RED", line);
     }
 
     [Fact]

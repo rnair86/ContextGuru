@@ -26,24 +26,51 @@ public static class ContextLister
             new SqliteContextStore(dbPath ?? "", TimeProvider.System),
             migration,
             new FileSystemProjectResolver());
-        var outcome = await operations.ListAsync();
-        if (!outcome.TryGetValue(out var result, out var errorMessage))
+        try
         {
-            error.WriteLine(errorMessage);
-            return 1;
-        }
+            var outcome = await operations.ListAsync();
+            if (!outcome.TryGetValue(out var result, out var errorMessage))
+            {
+                error.WriteLine(errorMessage);
+                return 1;
+            }
 
-        if (result.Items.Count == 0)
-        {
-            output.WriteLine("No handoffs found.");
+            if (result.Items.Count == 0)
+            {
+                output.WriteLine("No handoffs found.");
+                return 0;
+            }
+
+            foreach (var item in result.Items)
+            {
+                var timestamp = item.UpdatedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+                output.WriteLine($"{Printable(item.Name)}  {Printable(item.SourceAgent ?? "-")}  {timestamp}  {Printable(item.Summary)}");
+            }
             return 0;
         }
-
-        foreach (var item in result.Items)
+        catch (Exception e)
         {
-            var timestamp = item.UpdatedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-            output.WriteLine($"{item.Name}  {item.SourceAgent ?? "-"}  {timestamp}  {item.Summary}");
+            // GuardAsync turns known failures into outcomes; anything else (for example a missing table) still reports cleanly here.
+            error.WriteLine(e.Message);
+            return 1;
         }
-        return 0;
+    }
+
+    /// <summary>Replaces terminal control and bidi characters in stored text with spaces, so a printed line cannot spoof terminal output.</summary>
+    static string Printable(string value)
+    {
+        var chars = value.ToCharArray();
+        for (var i = 0; i < chars.Length; i++)
+        {
+            var c = chars[i];
+            if (char.IsControl(c)
+                || (c is '\u061C' or '\u200E' or '\u200F' or '\u2028' or '\u2029')
+                || ('\u202A' <= c && c <= '\u202E')
+                || ('\u2066' <= c && c <= '\u2069'))
+            {
+                chars[i] = ' ';
+            }
+        }
+        return new string(chars);
     }
 }
