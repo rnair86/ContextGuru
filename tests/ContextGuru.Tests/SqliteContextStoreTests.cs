@@ -252,6 +252,49 @@ public sealed class SqliteContextStoreTests : IDisposable
     }
 
     [Fact]
+    public void Search_MatchesNameSummaryAndBody_NewestFirst_AndProjectScoped()
+    {
+        time.Now = T0;
+        store.Save(P, "needle-name", "plain summary", "plain body", null);
+        time.Now = T0.AddMinutes(1);
+        store.Save(P, "summary-hit", "has needle here", "plain body", "claude");
+        time.Now = T0.AddMinutes(2);
+        store.Save(P, "body-hit", "plain summary", "contains needle here", null);
+        time.Now = T0.AddMinutes(3);
+        store.Save(P, "no-hit", "plain summary", "plain body", null);
+        time.Now = T0.AddMinutes(4);
+        store.Save(Q, "needle-other", "needle summary", "needle body", null);
+
+        var results = store.Search(P, "needle");
+
+        Assert.Equal(["body-hit", "summary-hit", "needle-name"], results.Select(i => i.Name));
+        Assert.Equal(new ContextListItem("summary-hit", "has needle here", T0.AddMinutes(1), "claude"), results[1]);
+    }
+
+    [Fact]
+    public void Search_IsCaseSensitive()
+    {
+        store.Save(P, "lower", "needle text", "plain", null);
+        store.Save(P, "upper", "NEEDLE text", "plain", null);
+
+        Assert.Equal(["lower"], store.Search(P, "needle").Select(i => i.Name));
+        Assert.Equal(["upper"], store.Search(P, "NEEDLE").Select(i => i.Name));
+        Assert.Empty(store.Search(P, "Needle"));
+    }
+
+    [Fact]
+    public void Search_PercentAndUnderscore_MatchLiterally()
+    {
+        store.Save(P, "pct", "done 50% now", "plain", null);
+        store.Save(P, "five-hundred", "done 500 now", "plain", null);
+        store.Save(P, "under", "a_b value", "plain", null);
+        store.Save(P, "cross", "axb value", "plain", null);
+
+        Assert.Equal(["pct"], store.Search(P, "50%").Select(i => i.Name));
+        Assert.Equal(["under"], store.Search(P, "a_b").Select(i => i.Name));
+    }
+
+    [Fact]
     public void ListWithBodies_NewestFirst_WithBodies()
     {
         time.Now = T0;

@@ -14,6 +14,9 @@ public interface IContextStore
     /// <summary>Metadata only, newest first.</summary>
     IReadOnlyList<ContextListItem> List(ProjectInfo project);
 
+    /// <summary>Metadata only, newest first, for handoffs whose name, summary or body contains the query as a literal case-sensitive substring.</summary>
+    IReadOnlyList<ContextListItem> Search(ProjectInfo project, string query);
+
     /// <summary>Full records including bodies, newest first, read in one query so a caller sees one consistent snapshot.</summary>
     IReadOnlyList<ContextRecord> ListWithBodies(ProjectInfo project);
 

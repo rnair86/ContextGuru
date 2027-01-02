@@ -423,6 +423,21 @@ public partial class ContextOperationsTests
     }
 
     [Fact]
+    public async Task Search_ReturnsMatchingItemsForResolvedProject()
+    {
+        var store = new FakeContextStore();
+        store.Seed("one", "first", ValidBody + "needle");
+        store.Seed("two", "second", ValidBody);
+        var ops = new ContextOperations(store, FakeStartupMigration.Completed(), new FakeProjectResolver());
+
+        var outcome = await ops.SearchAsync("needle", projectPath: "/repo");
+
+        Assert.False(outcome.IsError);
+        Assert.Equal("/repo", outcome.Value!.Project.Path);
+        Assert.Equal(["one"], outcome.Value.Items.Select(i => i.Name));
+    }
+
+    [Fact]
     public async Task Save_WithGitRevision_AppendsVersionedSection()
     {
         var store = new FakeContextStore();
@@ -637,6 +652,15 @@ public partial class ContextOperationsTests
             ThrowOnCall is not null
                 ? throw ThrowOnCall
                 : [.. Ordered().Select(r => new ContextListItem(r.Name, r.Summary, r.UpdatedAt, r.SourceAgent))];
+
+        public IReadOnlyList<ContextListItem> Search(ProjectInfo project, string query) =>
+            ThrowOnCall is not null
+                ? throw ThrowOnCall
+                : [.. Ordered()
+                    .Where(r => r.Name.Contains(query, StringComparison.Ordinal)
+                        || r.Summary.Contains(query, StringComparison.Ordinal)
+                        || r.Body.Contains(query, StringComparison.Ordinal))
+                    .Select(r => new ContextListItem(r.Name, r.Summary, r.UpdatedAt, r.SourceAgent))];
 
         public IReadOnlyList<ContextRecord> ListWithBodies(ProjectInfo project) =>
             ThrowOnCall is not null ? throw ThrowOnCall : Ordered();

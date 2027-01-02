@@ -46,9 +46,15 @@ if (args is ["handoffs", "--show", var showName])
     return await ContextShower.RunAsync(Console.Out, Console.Error, showName);
 }
 
+if (args is ["handoffs", "--search", var searchQuery] && !string.IsNullOrWhiteSpace(searchQuery))
+{
+    Console.OutputEncoding = System.Text.Encoding.UTF8;
+    return await ContextSearcher.RunAsync(Console.Out, Console.Error, searchQuery);
+}
+
 if (args.Length > 0)
 {
-    Console.Error.WriteLine($"Usage: contextguru [--doctor | install|uninstall --agent {Installer.AgentChoices} | install --all [--dry-run] | doctor --agent {Installer.AgentChoices} | agents --list | handoffs --list | handoffs --show [name]]");
+    Console.Error.WriteLine($"Usage: contextguru [--doctor | install|uninstall --agent {Installer.AgentChoices} | install --all [--dry-run] | doctor --agent {Installer.AgentChoices} | agents --list | handoffs --list | handoffs --show [name] | handoffs --search <query>]");
     return 2;
 }
 

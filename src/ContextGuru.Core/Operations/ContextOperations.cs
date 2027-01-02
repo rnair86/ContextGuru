@@ -127,6 +127,22 @@ public sealed class ContextOperations(
         Func<CancellationToken, Task<IReadOnlyList<string>>>? getRoots = null,
         string? workingFolder = null,
         CancellationToken ct = default) =>
+        ListLikeAsync(store.List, projectPath, getRoots, workingFolder, ct);
+
+    public Task<OperationOutcome<ListContextsOutput>> SearchAsync(
+        string query,
+        string? projectPath = null,
+        Func<CancellationToken, Task<IReadOnlyList<string>>>? getRoots = null,
+        string? workingFolder = null,
+        CancellationToken ct = default) =>
+        ListLikeAsync(project => store.Search(project, query), projectPath, getRoots, workingFolder, ct);
+
+    Task<OperationOutcome<ListContextsOutput>> ListLikeAsync(
+        Func<ProjectInfo, IReadOnlyList<ContextListItem>> read,
+        string? projectPath,
+        Func<CancellationToken, Task<IReadOnlyList<string>>>? getRoots,
+        string? workingFolder,
+        CancellationToken ct) =>
         GuardAsync(async () =>
         {
             List<string> problems = [];
@@ -136,7 +152,7 @@ public sealed class ContextOperations(
                 return OperationOutcome<ListContextsOutput>.Error(string.Join('\n', problems));
             }
 
-            var items = store.List(project);
+            var items = read(project);
             return OperationOutcome<ListContextsOutput>.Ok(new ListContextsOutput(project, items));
         }, ct);
 
