@@ -35,7 +35,13 @@ public static class ContextShower
                 return 1;
             }
 
-            var found = result.Found!;
+            if (result.Found is null)
+            {
+                error.WriteLine(string.IsNullOrWhiteSpace(name) ? "No handoffs found." : $"No handoff named '{name}' found.");
+                return 1;
+            }
+
+            var found = result.Found;
             var record = found.Record;
             var timestamp = record.UpdatedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
             output.WriteLine($"{ContextLister.Printable(record.Name)}  {ContextLister.Printable(record.SourceAgent ?? "-")}  {timestamp}");

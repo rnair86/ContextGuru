@@ -308,6 +308,59 @@ public class ServerHostTests
     }
 
     [Fact]
+    public async Task Show_WithMissingName_ExitsOneWithErrorOnStderr()
+    {
+        using var dir = new TempDir();
+        var repo = dir.Sub("repo");
+        Directory.CreateDirectory(Path.Combine(repo, ".git"));
+        var db = Path.Combine(dir.Path, "c.db");
+        Migrations.Run(db);
+        var repoProject = new FileSystemProjectResolver().Resolve(null, [], repo);
+        var store = new SqliteContextStore(db, TimeProvider.System);
+        store.Save(repoProject, "existing-handoff", "Existing summary", "EXISTINGBODY", null);
+
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "show", "missing-handoff"], workingFolder: repo);
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(1, exit.ExitCode);
+        Assert.Equal("", exit.Stdout);
+        Assert.Contains("No handoff named 'missing-handoff' found.", exit.Stderr);
+    }
+
+    [Fact]
+    public async Task Show_WithOmittedNameAndNoHandoffs_ExitsOneWithErrorOnStderr()
+    {
+        using var dir = new TempDir();
+        var db = Path.Combine(dir.Path, "c.db");
+
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "show"], workingFolder: dir.Sub("work"));
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(1, exit.ExitCode);
+        Assert.Equal("", exit.Stdout);
+        Assert.Contains("No handoffs found.", exit.Stderr);
+    }
+
+    [Fact]
+    public async Task Show_WithNewerSchema_ExitsOneWithErrorOnStderr()
+    {
+        using var dir = new TempDir();
+        var db = Path.Combine(dir.Path, "c.db");
+        using (var c = Migrations.Open(db))
+        {
+            using var cmd = new SqliteCommand("PRAGMA user_version=99", c);
+            cmd.ExecuteNonQuery();
+        }
+
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "show"], workingFolder: dir.Sub("work"));
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(1, exit.ExitCode);
+        Assert.True(string.IsNullOrWhiteSpace(exit.Stdout), exit.Stdout);
+        Assert.Contains("schema is version 99", exit.Stderr);
+    }
+
+    [Fact]
     public async Task BareListForm_PrintsUsageToStderr_ExitCode2()
     {
         using var dir = new TempDir();
