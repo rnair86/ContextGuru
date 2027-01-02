@@ -9,7 +9,13 @@ namespace ContextGuru;
 /// <summary>Lists the current project's handoff metadata in the terminal, without bodies.</summary>
 public static class ContextLister
 {
-    public static async Task<int> RunAsync(TextWriter output, TextWriter error)
+    public static Task<int> RunAsync(TextWriter output, TextWriter error) =>
+        RunListLikeAsync(output, error, operations => operations.ListAsync());
+
+    internal static async Task<int> RunListLikeAsync(
+        TextWriter output,
+        TextWriter error,
+        Func<ContextOperations, Task<OperationOutcome<ListContextsOutput>>> queryAsync)
     {
         string? dbPath = null;
         SqliteStartupMigration migration;
@@ -29,10 +35,10 @@ public static class ContextLister
             new FileSystemProjectResolver());
         try
         {
-            var outcome = await operations.ListAsync();
+            var outcome = await queryAsync(operations);
             if (!outcome.TryGetValue(out var result, out var errorMessage))
             {
-                error.WriteLine(errorMessage);
+                error.WriteLine(PrintableMultiline(errorMessage));
                 return 1;
             }
 

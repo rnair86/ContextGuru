@@ -107,25 +107,18 @@ public sealed class SqliteContextStore(string dbPath, TimeProvider time) : ICont
         });
 
     public IReadOnlyList<ContextListItem> List(ProjectInfo project) =>
-        ExecuteRead(c =>
-        {
-            using var cmd = new SqliteCommand("SELECT name, summary, updated_at, source_agent FROM contexts WHERE project_key = @key ORDER BY updated_at DESC, id DESC", c);
-            cmd.Parameters.AddWithValue("@key", project.Key);
-            using var r = cmd.ExecuteReader();
-            var items = new List<ContextListItem>();
-            while (r.Read())
-            {
-                items.Add(new ContextListItem(r.GetString(0), r.GetString(1), Parse(r.GetString(2)), r.IsDBNull(3) ? null : r.GetString(3)));
-            }
-            return (IReadOnlyList<ContextListItem>)items;
-        });
+        QueryMetadata(project, "", null);
 
     public IReadOnlyList<ContextListItem> Search(ProjectInfo project, string query) =>
+        QueryMetadata(project, " AND (instr(name, @q) > 0 OR instr(summary, @q) > 0 OR instr(body, @q) > 0)", cmd => cmd.Parameters.AddWithValue("@q", query));
+
+    // The filter fragment is a compile-time constant at both call sites; every value stays a parameter.
+    IReadOnlyList<ContextListItem> QueryMetadata(ProjectInfo project, string filter, Action<SqliteCommand>? bind) =>
         ExecuteRead(c =>
         {
-            using var cmd = new SqliteCommand("SELECT name, summary, updated_at, source_agent FROM contexts WHERE project_key = @key AND (instr(name, @q) > 0 OR instr(summary, @q) > 0 OR instr(body, @q) > 0) ORDER BY updated_at DESC, id DESC", c);
+            using var cmd = new SqliteCommand($"SELECT name, summary, updated_at, source_agent FROM contexts WHERE project_key = @key{filter} ORDER BY updated_at DESC, id DESC", c);
             cmd.Parameters.AddWithValue("@key", project.Key);
-            cmd.Parameters.AddWithValue("@q", query);
+            bind?.Invoke(cmd);
             using var r = cmd.ExecuteReader();
             var items = new List<ContextListItem>();
             while (r.Read())
