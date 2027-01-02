@@ -371,9 +371,9 @@ public class ServerHostTests
         var repoProject = new FileSystemProjectResolver().Resolve(null, [], repo);
         var time = new FixedTimeProvider { Now = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero) };
         var store = new SqliteContextStore(db, time);
-        store.Save(repoProject, "dirty-handoff", "bad\u001b[31mRED\u0007\u202E summary\nFAKE-LINE", "LINEONE\u001bX\nLINETWO\u0007Y\nTHREE\u202EZ\tTABBY", "claude");
+        store.Save(repoProject, "esc\u001bhandoff", "bad\u001b[31mRED\u0007\u202E summary\nFAKE-LINE", "LINEONE\u001bX\nLINETWO\u0007Y\nTHREE\u202EZ\tTABBY", "evil\nFAKE-LINE");
 
-        await using var p = ServerProcess.Start(db, args: ["handoffs", "--show", "dirty-handoff"], workingFolder: repo);
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--show"], workingFolder: repo);
         var exit = await p.WaitForExitAsync();
 
         Assert.Equal(0, exit.ExitCode);
@@ -381,12 +381,28 @@ public class ServerHostTests
         Assert.DoesNotContain("\u0007", exit.Stdout, StringComparison.Ordinal);
         Assert.DoesNotContain("\u202E", exit.Stdout, StringComparison.Ordinal);
         var lines = exit.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal("esc handoff  evil FAKE-LINE  2026-01-02 03:04:05", lines[0]);
         Assert.Equal("bad [31mRED   summary FAKE-LINE", lines[1]);
         Assert.Matches(@"^<<<HANDOFF ([0-9a-f]+) BEGIN>>>$", lines[2]);
         Assert.Contains("LINEONE X", lines);
         Assert.Contains("LINETWO Y", lines);
         Assert.Contains("THREE Z\tTABBY", lines);
         Assert.Equal($"<<<HANDOFF {lines[2].Split(' ')[1]} END>>>", lines[^1].TrimEnd('\r'));
+    }
+
+    [Fact]
+    public async Task Show_WithControlName_ExitsOneWithCleanStderr()
+    {
+        using var dir = new TempDir();
+        var db = Path.Combine(dir.Path, "c.db");
+
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--show", "bad\u001besc-name"], workingFolder: dir.Sub("work"));
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(1, exit.ExitCode);
+        Assert.Equal("", exit.Stdout);
+        Assert.DoesNotContain("\u001b", exit.Stderr, StringComparison.Ordinal);
+        Assert.Contains("bad esc-name", exit.Stderr);
     }
 
     [Fact]

@@ -31,13 +31,13 @@ public static class ContextShower
             var outcome = await operations.GetAsync(name);
             if (!outcome.TryGetValue(out var result, out var errorMessage))
             {
-                error.WriteLine(errorMessage);
+                error.WriteLine(ContextLister.PrintableMultiline(errorMessage));
                 return 1;
             }
 
             if (result.Found is null)
             {
-                error.WriteLine(string.IsNullOrWhiteSpace(name) ? "No handoffs found." : $"No handoff named '{name}' found.");
+                error.WriteLine(string.IsNullOrWhiteSpace(name) ? "No handoffs found." : $"No handoff named '{ContextLister.Printable(name)}' found.");
                 return 1;
             }
 
@@ -52,7 +52,7 @@ public static class ContextShower
         catch (Exception e)
         {
             // GuardAsync turns known failures into outcomes; anything else (for example a missing table) still reports cleanly here.
-            error.WriteLine(e.Message);
+            error.WriteLine(ContextLister.PrintableMultiline(e.Message));
             return 1;
         }
     }
