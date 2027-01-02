@@ -29,6 +29,8 @@ if (args is ["install" or "uninstall" or "agents", ..])
 
 if (args is ["list"])
 {
+    // Stored summaries can hold any Unicode; emit it deterministically as UTF-8.
+    Console.OutputEncoding = System.Text.Encoding.UTF8;
     return await ContextLister.RunAsync(Console.Out, Console.Error);
 }
 

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using ContextGuru.Core.Operations;
 using ContextGuru.Infrastructure.Projects;
 using ContextGuru.Infrastructure.Storage;
@@ -56,21 +57,23 @@ public static class ContextLister
         }
     }
 
-    /// <summary>Replaces terminal control and bidi characters in stored text with spaces, so a printed line cannot spoof terminal output.</summary>
+    /// <summary>Replaces terminal control, separator, and format characters in stored text with spaces, so a printed line cannot spoof terminal output. Invalid runes become replacements; ZWNJ and ZWJ are kept because scripts and emoji use them legitimately.</summary>
     static string Printable(string value)
     {
-        var chars = value.ToCharArray();
-        for (var i = 0; i < chars.Length; i++)
+        var builder = new StringBuilder(value.Length);
+        foreach (var rune in value.EnumerateRunes())
         {
-            var c = chars[i];
-            if (char.IsControl(c)
-                || (c is '\u061C' or '\u200E' or '\u200F' or '\u2028' or '\u2029')
-                || ('\u202A' <= c && c <= '\u202E')
-                || ('\u2066' <= c && c <= '\u2069'))
+            var category = Rune.GetUnicodeCategory(rune);
+            if (category is UnicodeCategory.Control or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
+                || (category == UnicodeCategory.Format && rune.Value is not (0x200C or 0x200D)))
             {
-                chars[i] = ' ';
+                builder.Append(' ');
+            }
+            else
+            {
+                builder.Append(rune.ToString());
             }
         }
-        return new string(chars);
+        return builder.ToString();
     }
 }

@@ -220,7 +220,7 @@ public class ServerHostTests
         Migrations.Run(db);
         var project = new FileSystemProjectResolver().Resolve(null, [], repo);
         var store = new SqliteContextStore(db, TimeProvider.System);
-        store.Save(project, "esc-handoff", "bad\u001b[31mRED\u0007 summary", "## Goal\nx", "evil\nFAKE-LINE");
+        store.Save(project, "esc\u001bhandoff", "bad\u001b[31mRED\u0007\u202E summary", "## Goal\nx", "evil\nFAKE-LINE");
 
         await using var p = ServerProcess.Start(db, args: ["list"], workingFolder: repo);
         var exit = await p.WaitForExitAsync();
@@ -228,6 +228,7 @@ public class ServerHostTests
         Assert.Equal(0, exit.ExitCode);
         Assert.DoesNotContain("\u001b", exit.Stdout, StringComparison.Ordinal);
         Assert.DoesNotContain("\u0007", exit.Stdout, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u202E", exit.Stdout, StringComparison.Ordinal);
         var lines = exit.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var line = Assert.Single(lines);
         Assert.Contains("FAKE-LINE", line);
