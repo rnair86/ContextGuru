@@ -263,7 +263,7 @@ public class ServerHostTests
         time.Now = new DateTimeOffset(2026, 1, 3, 4, 5, 6, TimeSpan.Zero);
         store.Save(repoProject, "newer-handoff", "Newer summary", "NEWERBODYSECRET", "claude");
 
-        await using var p = ServerProcess.Start(db, args: ["handoffs", "show", "older-handoff"], workingFolder: repo);
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--show", "older-handoff"], workingFolder: repo);
         var exit = await p.WaitForExitAsync();
 
         Assert.Equal(0, exit.ExitCode);
@@ -294,7 +294,7 @@ public class ServerHostTests
         time.Now = new DateTimeOffset(2026, 1, 3, 4, 5, 6, TimeSpan.Zero);
         store.Save(repoProject, "newer-handoff", "Newer summary", "NEWERBODYSECRET", "claude");
 
-        await using var p = ServerProcess.Start(db, args: ["handoffs", "show"], workingFolder: repo);
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--show"], workingFolder: repo);
         var exit = await p.WaitForExitAsync();
 
         Assert.Equal(0, exit.ExitCode);
@@ -319,7 +319,7 @@ public class ServerHostTests
         var store = new SqliteContextStore(db, TimeProvider.System);
         store.Save(repoProject, "existing-handoff", "Existing summary", "EXISTINGBODY", null);
 
-        await using var p = ServerProcess.Start(db, args: ["handoffs", "show", "missing-handoff"], workingFolder: repo);
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--show", "missing-handoff"], workingFolder: repo);
         var exit = await p.WaitForExitAsync();
 
         Assert.Equal(1, exit.ExitCode);
@@ -333,7 +333,7 @@ public class ServerHostTests
         using var dir = new TempDir();
         var db = Path.Combine(dir.Path, "c.db");
 
-        await using var p = ServerProcess.Start(db, args: ["handoffs", "show"], workingFolder: dir.Sub("work"));
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--show"], workingFolder: dir.Sub("work"));
         var exit = await p.WaitForExitAsync();
 
         Assert.Equal(1, exit.ExitCode);
@@ -352,7 +352,7 @@ public class ServerHostTests
             cmd.ExecuteNonQuery();
         }
 
-        await using var p = ServerProcess.Start(db, args: ["handoffs", "show"], workingFolder: dir.Sub("work"));
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--show"], workingFolder: dir.Sub("work"));
         var exit = await p.WaitForExitAsync();
 
         Assert.Equal(1, exit.ExitCode);
@@ -373,7 +373,7 @@ public class ServerHostTests
         var store = new SqliteContextStore(db, time);
         store.Save(repoProject, "dirty-handoff", "bad\u001b[31mRED\u0007\u202E summary\nFAKE-LINE", "LINEONE\u001bX\nLINETWO\u0007Y\nTHREE\u202EZ\tTABBY", "claude");
 
-        await using var p = ServerProcess.Start(db, args: ["handoffs", "show", "dirty-handoff"], workingFolder: repo);
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--show", "dirty-handoff"], workingFolder: repo);
         var exit = await p.WaitForExitAsync();
 
         Assert.Equal(0, exit.ExitCode);
@@ -387,6 +387,39 @@ public class ServerHostTests
         Assert.Contains("LINETWO Y", lines);
         Assert.Contains("THREE Z\tTABBY", lines);
         Assert.Equal($"<<<HANDOFF {lines[2].Split(' ')[1]} END>>>", lines[^1].TrimEnd('\r'));
+    }
+
+    [Fact]
+    public async Task BareShowForm_PrintsUsageToStderr_ExitCode2()
+    {
+        using var dir = new TempDir();
+        await using var p = ServerProcess.Start(Path.Combine(dir.Path, "c.db"), args: ["show"]);
+        var exit = await p.WaitForExitAsync();
+        Assert.Equal(2, exit.ExitCode);
+        Assert.Contains("handoffs --show", exit.Stderr);
+        Assert.Equal("", exit.Stdout);
+    }
+
+    [Fact]
+    public async Task ShowWithExtraArguments_PrintsUsageToStderr_ExitCode2()
+    {
+        using var dir = new TempDir();
+        await using var p = ServerProcess.Start(Path.Combine(dir.Path, "c.db"), args: ["handoffs", "--show", "some-name", "extra"]);
+        var exit = await p.WaitForExitAsync();
+        Assert.Equal(2, exit.ExitCode);
+        Assert.Contains("handoffs --show", exit.Stderr);
+        Assert.Equal("", exit.Stdout);
+    }
+
+    [Fact]
+    public async Task ShowWithoutDashes_PrintsUsageToStderr_ExitCode2()
+    {
+        using var dir = new TempDir();
+        await using var p = ServerProcess.Start(Path.Combine(dir.Path, "c.db"), args: ["handoffs", "show", "some-name"]);
+        var exit = await p.WaitForExitAsync();
+        Assert.Equal(2, exit.ExitCode);
+        Assert.Contains("handoffs --show", exit.Stderr);
+        Assert.Equal("", exit.Stdout);
     }
 
     [Fact]
