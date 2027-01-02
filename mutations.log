@@ -1,0 +1,5 @@
+Checks for issue #76 (contextguru list) - Low level, no mutation check required by review-diff; author-run mutants below.
+- Sanitizer bypass mutant (print raw name/agent/summary instead of Printable): KILLED by List_WithControlCharactersInStoredText_SanitizesPrintedFields (ESC/BEL/newline reach stdout).
+- Format-category branch removed (keep Control/Separator replacement): initially SURVIVED because the redirected console encoding mapped U+202E to '?'. Fixed by emitting list output as UTF-8 (Program.cs) and decoding child streams as UTF-8 in ServerProcess; mutant then KILLED by the U+202E ordinal assert.
+- Missing-table behavior proven red first: exit code was -532462766 (unhandled exception) before the catch in ContextLister; test asserts exit 1 + stderr after fix.
+- xUnit note: culture-sensitive Assert.DoesNotContain(ESC) matches at pos 0 even on clean output (control chars are ignorable in linguistic comparison), so control-char asserts use StringComparison.Ordinal; verified against both mutants above.
