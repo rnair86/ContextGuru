@@ -20,7 +20,14 @@ public enum GitFileChangesStatus { Known, Unknown }
 public sealed record GitRenamedFile(string From, string To);
 
 /// <summary>Changes to files recorded in a handoff's changed-paths baseline since it was saved.</summary>
-public sealed record GitFileChanges(GitFileChangesStatus Status, IReadOnlyList<string> Modified, IReadOnlyList<string> Deleted, IReadOnlyList<GitRenamedFile> Renamed, IReadOnlyList<string> Uncertain);
+public sealed record GitFileChanges(GitFileChangesStatus Status, IReadOnlyList<string> Modified, IReadOnlyList<string> Deleted, IReadOnlyList<GitRenamedFile> Renamed, IReadOnlyList<string> Uncertain)
+{
+    /// <summary>The comparison could not be made (missing or truncated baseline, invalid saved commit, or Git unavailable or failing); every list is empty.</summary>
+    public static GitFileChanges Unknown => new(GitFileChangesStatus.Unknown, [], [], [], []);
+
+    /// <summary>A recorded baseline with no paths; every list is empty and Git was not consulted.</summary>
+    public static GitFileChanges KnownEmpty => new(GitFileChangesStatus.Known, [], [], [], []);
+}
 
 /// <summary>Reads the current Git revision for a resolved project folder without modifying repository state.</summary>
 public interface IGitRevisionReader

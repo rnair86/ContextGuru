@@ -482,6 +482,38 @@ public sealed class HandoffGitTests : IDisposable
     }
 
     [Fact]
+    public void CompareFiles_StagedDeletedBaselinePath_IsDeleted()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        RunGit(repo, "rm", "--quiet", "file.txt");
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths(["file.txt"]));
+
+        Assert.Equal(GitFileChangesStatus.Known, result.Status);
+        Assert.Equal(["file.txt"], result.Deleted);
+        Assert.Empty(result.Uncertain);
+    }
+
+    [Fact]
+    public void ClassifyWorktree_CopyDestinationInBaseline_IsUncertainNotRenamed()
+    {
+        // git status has no copy-detection switch, so no real status run emits a C entry; feed the classifier the porcelain shape directly.
+        var baseline = new HashSet<string>(StringComparer.Ordinal) { "copy.txt" };
+        var classified = new HashSet<string>(StringComparer.Ordinal);
+        List<string> deleted = [];
+        List<GitRenamedFile> renamed = [];
+
+        var ok = HandoffGit.ClassifyWorktree("C  copy.txt\0file.txt\0", baseline, classified, deleted, renamed, out var uncertain);
+
+        Assert.True(ok);
+        Assert.Equal(["copy.txt"], uncertain);
+        Assert.Empty(renamed);
+        Assert.Empty(deleted);
+    }
+
+    [Fact]
     public void CompareFiles_DiffOverflow_ReturnsUnknown()
     {
         var repo = InitRepo();

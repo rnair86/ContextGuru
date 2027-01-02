@@ -103,34 +103,31 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
     static GitRevisionDrift UnknownDrift(string? savedCommit, string? currentCommit) =>
         new(GitDriftStatus.Unknown, savedCommit, currentCommit, null);
 
-    static GitFileChanges UnknownFileChanges() =>
-        new(GitFileChangesStatus.Unknown, [], [], [], []);
-
     public GitFileChanges CompareFiles(string projectPath, string? savedCommit, GitChangedPaths? savedChangedPaths)
     {
         if (savedCommit is null || !IsFullCommitId(savedCommit) || savedChangedPaths is null || savedChangedPaths.Truncated)
         {
-            return UnknownFileChanges();
+            return GitFileChanges.Unknown;
         }
 
         var baseline = new HashSet<string>(savedChangedPaths.Paths, StringComparer.Ordinal);
         if (baseline.Count == 0)
         {
             // Nothing was recorded at save time, so there is nothing to intersect; Git is not consulted.
-            return new GitFileChanges(GitFileChangesStatus.Known, [], [], [], []);
+            return GitFileChanges.KnownEmpty;
         }
 
         var (gitPath, environment) = FindGit(projectPath);
         if (gitPath is null || environment is null)
         {
-            return UnknownFileChanges();
+            return GitFileChanges.Unknown;
         }
 
         var saved = savedCommit.ToLowerInvariant();
         var diff = RunBounded(gitPath, projectPath, environment, "diff", "--name-status", "-z", "--find-renames", saved, "HEAD");
         if (diff is null)
         {
-            return UnknownFileChanges();
+            return GitFileChanges.Unknown;
         }
 
         List<string> modified = [];
@@ -139,17 +136,17 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
         var classified = new HashSet<string>(StringComparer.Ordinal);
         if (!ClassifyCommitDiff(diff, baseline, modified, deleted, renamed, classified))
         {
-            return UnknownFileChanges();
+            return GitFileChanges.Unknown;
         }
 
         var status = RunBounded(gitPath, projectPath, environment, "status", "--porcelain=v1", "-z", "-uall");
         if (status is null)
         {
-            return UnknownFileChanges();
+            return GitFileChanges.Unknown;
         }
         if (!ClassifyWorktree(status, baseline, classified, deleted, renamed, out var uncertain))
         {
-            return UnknownFileChanges();
+            return GitFileChanges.Unknown;
         }
 
         modified.Sort(StringComparer.Ordinal);
@@ -283,7 +280,7 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
         return true;
     }
 
-    static bool ClassifyWorktree(string stdout, HashSet<string> baseline, HashSet<string> classified, List<string> deleted, List<GitRenamedFile> renamed, out List<string> uncertain)
+    internal static bool ClassifyWorktree(string stdout, HashSet<string> baseline, HashSet<string> classified, List<string> deleted, List<GitRenamedFile> renamed, out List<string> uncertain)
     {
         uncertain = [];
         if (stdout.Length == 0)
