@@ -58,11 +58,22 @@ public static class ContextLister
     }
 
     /// <summary>Replaces terminal control, separator, and format characters in stored text with spaces, so a printed line cannot spoof terminal output. Invalid runes become replacements; ZWNJ and ZWJ are kept because scripts and emoji use them legitimately.</summary>
-    internal static string Printable(string value)
+    internal static string Printable(string value) => Sanitize(value, multiline: false);
+
+    /// <summary>Like <see cref="Printable"/>, but newline and tab are kept so a wrapped body keeps its line breaks.</summary>
+    internal static string PrintableMultiline(string value) => Sanitize(value, multiline: true);
+
+    static string Sanitize(string value, bool multiline)
     {
         var builder = new StringBuilder(value.Length);
         foreach (var rune in value.EnumerateRunes())
         {
+            if (multiline && rune.Value is 0x0A or 0x09)
+            {
+                builder.Append(rune.ToString());
+                continue;
+            }
+
             var category = Rune.GetUnicodeCategory(rune);
             if (category is UnicodeCategory.Control or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
                 || (category == UnicodeCategory.Format && rune.Value is not (0x200C or 0x200D)))

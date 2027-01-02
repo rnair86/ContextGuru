@@ -361,6 +361,35 @@ public class ServerHostTests
     }
 
     [Fact]
+    public async Task Show_WithControlCharacters_SanitizesSummaryAndBody()
+    {
+        using var dir = new TempDir();
+        var repo = dir.Sub("repo");
+        Directory.CreateDirectory(Path.Combine(repo, ".git"));
+        var db = Path.Combine(dir.Path, "c.db");
+        Migrations.Run(db);
+        var repoProject = new FileSystemProjectResolver().Resolve(null, [], repo);
+        var time = new FixedTimeProvider { Now = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero) };
+        var store = new SqliteContextStore(db, time);
+        store.Save(repoProject, "dirty-handoff", "bad\u001b[31mRED\u0007\u202E summary\nFAKE-LINE", "LINEONE\u001bX\nLINETWO\u0007Y\nTHREE\u202EZ\tTABBY", "claude");
+
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "show", "dirty-handoff"], workingFolder: repo);
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(0, exit.ExitCode);
+        Assert.DoesNotContain("\u001b", exit.Stdout, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u0007", exit.Stdout, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u202E", exit.Stdout, StringComparison.Ordinal);
+        var lines = exit.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal("bad [31mRED   summary FAKE-LINE", lines[1]);
+        Assert.Matches(@"^<<<HANDOFF ([0-9a-f]+) BEGIN>>>$", lines[2]);
+        Assert.Contains("LINEONE X", lines);
+        Assert.Contains("LINETWO Y", lines);
+        Assert.Contains("THREE Z\tTABBY", lines);
+        Assert.Equal($"<<<HANDOFF {lines[2].Split(' ')[1]} END>>>", lines[^1].TrimEnd('\r'));
+    }
+
+    [Fact]
     public async Task BareListForm_PrintsUsageToStderr_ExitCode2()
     {
         using var dir = new TempDir();

@@ -46,7 +46,7 @@ public static class ContextShower
             var timestamp = record.UpdatedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
             output.WriteLine($"{ContextLister.Printable(record.Name)}  {ContextLister.Printable(record.SourceAgent ?? "-")}  {timestamp}");
             output.WriteLine(ContextLister.Printable(record.Summary));
-            output.WriteLine(found.WrappedBody);
+            output.WriteLine(ContextLister.PrintableMultiline(found.WrappedBody));
             return 0;
         }
         catch (Exception e)
