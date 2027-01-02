@@ -104,7 +104,7 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
         new(GitDriftStatus.Unknown, savedCommit, currentCommit, null);
 
     static GitFileChanges UnknownFileChanges() =>
-        new(GitFileChangeStatus.Unknown, [], [], [], []);
+        new(GitFileChangesStatus.Unknown, [], [], [], []);
 
     public GitFileChanges CompareFiles(string projectPath, string? savedCommit, GitChangedPaths? savedChangedPaths)
     {
@@ -114,10 +114,6 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
         }
 
         var baseline = new HashSet<string>(savedChangedPaths.Paths, StringComparer.Ordinal);
-        if (baseline.Count == 0)
-        {
-            return new GitFileChanges(GitFileChangeStatus.Known, [], [], [], []);
-        }
 
         var (gitPath, environment) = FindGit(projectPath);
         if (gitPath is null || environment is null)
@@ -159,10 +155,24 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
             var byFrom = string.CompareOrdinal(a.From, b.From);
             return byFrom != 0 ? byFrom : string.CompareOrdinal(a.To, b.To);
         });
-        return new GitFileChanges(GitFileChangeStatus.Known, modified, deleted, renamed, uncertain);
+        return new GitFileChanges(GitFileChangesStatus.Known, modified, deleted, renamed, uncertain);
     }
 
     string? RunBounded(string gitPath, string workingDirectory, IReadOnlyDictionary<string, string> environment, params string[] commandArgs)
+    {
+        try
+        {
+            var result = RunGitBounded(gitPath, workingDirectory, environment, StatusOutputLimitChars, commandArgs);
+            return result.ExitCode == 0 ? result.Stdout : null;
+        }
+        catch (OutputLimitExceededException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Runs one bounded read-only git call. Output overflow is rethrown for the caller to handle; other failures report exit -1.</summary>
+    (int ExitCode, string Stdout) RunGitBounded(string gitPath, string workingDirectory, IReadOnlyDictionary<string, string> environment, int maxOutputChars, params string[] commandArgs)
     {
         try
         {
@@ -171,16 +181,20 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
                 gitPath,
                 workingDirectory,
                 _timeout,
-                StatusOutputLimitChars,
+                maxOutputChars,
                 BuildArguments(commandArgs),
                 environment,
                 ClearedEnvironment,
                 Encoding.UTF8);
-            return output.ExitCode == 0 ? output.Stdout : null;
+            return (output.ExitCode, output.Stdout);
+        }
+        catch (OutputLimitExceededException)
+        {
+            throw;
         }
         catch (Exception e) when (e is Win32Exception or IOException or OperationCanceledException or InvalidOperationException)
         {
-            return null;
+            return (-1, "");
         }
     }
 
@@ -217,10 +231,19 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
                     return false;
                 }
                 i += 2;
-                if (baseline.Contains(from))
+                if (letter == 'R')
                 {
-                    renamed.Add(new GitRenamedFile(from, to));
-                    classified.Add(from);
+                    if (baseline.Contains(from) || baseline.Contains(to))
+                    {
+                        renamed.Add(new GitRenamedFile(from, to));
+                        classified.Add(from);
+                        classified.Add(to);
+                    }
+                }
+                else if (baseline.Contains(to))
+                {
+                    // A copy leaves the source in place; only the destination is a change.
+                    modified.Add(to);
                     classified.Add(to);
                 }
             }
@@ -232,22 +255,26 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
                     return false;
                 }
                 i += 1;
-                if (!baseline.Contains(path))
-                {
-                    continue;
-                }
                 switch (letter)
                 {
                     case 'M':
                     case 'A':
                     case 'T':
-                        modified.Add(path);
-                        classified.Add(path);
+                        if (baseline.Contains(path))
+                        {
+                            modified.Add(path);
+                            classified.Add(path);
+                        }
                         break;
                     case 'D':
-                        deleted.Add(path);
-                        classified.Add(path);
+                        if (baseline.Contains(path))
+                        {
+                            deleted.Add(path);
+                            classified.Add(path);
+                        }
                         break;
+                    default:
+                        return false;
                 }
             }
         }
@@ -297,10 +324,17 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
                 {
                     continue;
                 }
-                if (baseline.Contains(from) || baseline.Contains(path))
+                var isCopy = x == 'C' || y == 'C';
+                if (!isCopy && (baseline.Contains(from) || baseline.Contains(path)))
                 {
                     renamed.Add(new GitRenamedFile(from, path));
                     classified.Add(from);
+                    classified.Add(path);
+                }
+                else if (isCopy && baseline.Contains(path))
+                {
+                    // A copy leaves the source in place; only the destination is a change.
+                    uncertain.Add(path);
                     classified.Add(path);
                 }
                 continue;
@@ -451,23 +485,14 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
     {
         try
         {
-            var output = BoundedProcess.Run(
-                "git",
-                gitPath,
-                workingDirectory,
-                _timeout,
-                StatusOutputLimitChars,
-                BuildArguments("status", "--porcelain=v1", "-z", "-uall"),
-                environment,
-                ClearedEnvironment,
-                Encoding.UTF8);
-            return output.ExitCode == 0 ? ParseStatus(output.Stdout) : null;
+            var result = RunGitBounded(gitPath, workingDirectory, environment, StatusOutputLimitChars, "status", "--porcelain=v1", "-z", "-uall");
+            return result.ExitCode == 0 ? ParseStatus(result.Stdout) : null;
         }
         catch (OutputLimitExceededException e) when (e.IsStdout)
         {
             return ParseStatus(e.PartialOutput, allowIncompleteTail: true);
         }
-        catch (Exception e) when (e is Win32Exception or IOException or OperationCanceledException or InvalidOperationException)
+        catch (OutputLimitExceededException)
         {
             return null;
         }
@@ -483,19 +508,10 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
     {
         try
         {
-            var output = BoundedProcess.Run(
-                "git",
-                gitPath,
-                workingDirectory,
-                _timeout,
-                MaxOutputChars,
-                BuildArguments(commandArgs),
-                environment,
-                ClearedEnvironment,
-                Encoding.UTF8);
-            return (output.ExitCode, output.Stdout.Trim());
+            var result = RunGitBounded(gitPath, workingDirectory, environment, MaxOutputChars, commandArgs);
+            return (result.ExitCode, result.Stdout.Trim());
         }
-        catch (Exception e) when (e is Win32Exception or IOException or OperationCanceledException or InvalidOperationException)
+        catch (OutputLimitExceededException)
         {
             return (-1, "");
         }

@@ -14,13 +14,13 @@ public enum GitDriftStatus { Unchanged, Advanced, Behind, Diverged, Unknown }
 public sealed record GitRevisionDrift(GitDriftStatus Status, string? SavedCommit, string? CurrentCommit, int? AheadBy);
 
 /// <summary>Whether baseline file changes could be determined.</summary>
-public enum GitFileChangeStatus { Known, Unknown }
+public enum GitFileChangesStatus { Known, Unknown }
 
 /// <summary>A renamed file, as repository-relative paths.</summary>
 public sealed record GitRenamedFile(string From, string To);
 
 /// <summary>Changes to files recorded in a handoff's changed-paths baseline since it was saved.</summary>
-public sealed record GitFileChanges(GitFileChangeStatus Status, IReadOnlyList<string> Modified, IReadOnlyList<string> Deleted, IReadOnlyList<GitRenamedFile> Renamed, IReadOnlyList<string> Uncertain);
+public sealed record GitFileChanges(GitFileChangesStatus Status, IReadOnlyList<string> Modified, IReadOnlyList<string> Deleted, IReadOnlyList<GitRenamedFile> Renamed, IReadOnlyList<string> Uncertain);
 
 /// <summary>Reads the current Git revision for a resolved project folder without modifying repository state.</summary>
 public interface IGitRevisionReader

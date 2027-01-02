@@ -17,6 +17,9 @@ public static partial class HandoffTemplate
     const string TruncatedPathsLine = "\n  - ... (truncated)";
     const string BranchLinePrefix = "- Branch:";
     const string CommitLinePrefix = "- Commit:";
+    const string ChangedPathsLinePrefix = "- Changed paths:";
+    const string ChangedPathEntryPrefix = "  - ";
+    const string TruncatedEntryText = "... (truncated)";
 
     static readonly string[] Required = ["Goal", "Done", "Decisions", "Open tasks", "Next steps"];
     const string RequiredList = "Goal, Done, Decisions, Open tasks, Next steps";
@@ -186,17 +189,17 @@ public static partial class HandoffTemplate
 
         if (changedPaths is null)
         {
-            builder.Append("\n- Changed paths: unknown");
+            builder.Append('\n').Append(ChangedPathsLinePrefix).Append(" unknown");
             return builder.ToString();
         }
 
         if (changedPaths.Paths.Count == 0 && !changedPaths.Truncated)
         {
-            builder.Append("\n- Changed paths: none");
+            builder.Append('\n').Append(ChangedPathsLinePrefix).Append(" none");
             return builder.ToString();
         }
 
-        builder.Append("\n- Changed paths:");
+        builder.Append('\n').Append(ChangedPathsLinePrefix);
         var limit = Math.Min(changedPaths.Paths.Count, MaxChangedPaths);
         var entries = new string[limit];
         var fullLength = builder.Length;
@@ -233,9 +236,6 @@ public static partial class HandoffTemplate
     /// <summary>Returns the commit recorded in the server-derived Git revision section, or null when there is none (legacy record or no such section).</summary>
     public static string? GitRevisionCommit(string body) => GitRevisionEntry(body, CommitLinePrefix);
 
-    const string ChangedPathsLinePrefix = "- Changed paths:";
-    const string TruncatedEntryText = "... (truncated)";
-
     /// <summary>Returns the changed paths recorded in the server-derived Git revision section, or null when missing or unknown (legacy record, no such section, or the unknown line).</summary>
     public static GitChangedPaths? GitChangedPaths(string body)
     {
@@ -271,11 +271,11 @@ public static partial class HandoffTemplate
             for (var j = i + 1; j < sectionLines.Length; j++)
             {
                 var entryLine = sectionLines[j];
-                if (!entryLine.StartsWith("  - ", StringComparison.Ordinal))
+                if (!entryLine.StartsWith(ChangedPathEntryPrefix, StringComparison.Ordinal))
                 {
                     break;
                 }
-                var entry = entryLine[4..];
+                var entry = entryLine[ChangedPathEntryPrefix.Length..];
                 if (entry.Equals(TruncatedEntryText, StringComparison.Ordinal))
                 {
                     truncated = true;

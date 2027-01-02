@@ -317,7 +317,7 @@ public partial class ContextOperationsTests
         var body = ValidBody + HandoffTemplate.FormatGitRevision(saved, "main", new GitChangedPaths(["a.txt", "b.txt"]));
         store.Seed("auth", "summary", body);
         var expected = new GitFileChanges(
-            GitFileChangeStatus.Known,
+            GitFileChangesStatus.Known,
             ["a.txt"],
             ["b.txt"],
             [new GitRenamedFile("old.txt", "new.txt")],
@@ -347,7 +347,7 @@ public partial class ContextOperationsTests
         var outcome = await ops.GetAsync("auth", projectPath: "/repo");
 
         Assert.False(outcome.IsError);
-        Assert.Equal(GitFileChangeStatus.Unknown, outcome.Value!.FileChanges.Status);
+        Assert.Equal(GitFileChangesStatus.Unknown, outcome.Value!.FileChanges.Status);
         Assert.Empty(outcome.Value.FileChanges.Modified);
         Assert.Empty(outcome.Value.FileChanges.Deleted);
         Assert.Empty(outcome.Value.FileChanges.Renamed);
@@ -564,7 +564,7 @@ public partial class ContextOperationsTests
             LastCompareFilesProjectPath = projectPath;
             LastCompareFilesSavedCommit = savedCommit;
             LastCompareFilesBaseline = savedChangedPaths;
-            return fileChanges ?? new GitFileChanges(GitFileChangeStatus.Unknown, [], [], [], []);
+            return fileChanges ?? new GitFileChanges(GitFileChangesStatus.Unknown, [], [], [], []);
         }
     }
 

@@ -36,15 +36,15 @@ public sealed record GitDriftResult(
     [property: JsonPropertyName("current_commit")] string? CurrentCommit,
     [property: JsonPropertyName("ahead_by")] int? AheadBy);
 
-public sealed record RenamedFileResult(
+public sealed record GitRenamedFileResult(
     [property: JsonPropertyName("from")] string From,
     [property: JsonPropertyName("to")] string To);
 
-public sealed record FileChangesResult(
+public sealed record GitFileChangesResult(
     [property: JsonPropertyName("status")] string Status,
     [property: JsonPropertyName("modified")] IReadOnlyList<string> Modified,
     [property: JsonPropertyName("deleted")] IReadOnlyList<string> Deleted,
-    [property: JsonPropertyName("renamed")] IReadOnlyList<RenamedFileResult> Renamed,
+    [property: JsonPropertyName("renamed")] IReadOnlyList<GitRenamedFileResult> Renamed,
     [property: JsonPropertyName("uncertain")] IReadOnlyList<string> Uncertain);
 
 public sealed record GetContextFound(
@@ -58,7 +58,7 @@ public sealed record GetContextFound(
     [property: JsonPropertyName("agent_instructions")] string AgentInstructions,
     [property: JsonPropertyName("suggestions")] IReadOnlyList<SuggestionResult> Suggestions,
     [property: JsonPropertyName("git_drift")] GitDriftResult GitDrift,
-    [property: JsonPropertyName("file_changes")] FileChangesResult FileChanges);
+    [property: JsonPropertyName("file_changes")] GitFileChangesResult FileChanges);
 
 public sealed record GetContextNotFound(
     [property: JsonPropertyName("found")] bool Found,

@@ -85,11 +85,11 @@ public sealed class ContextTools(ContextOperations operations, ILogger<ContextTo
             found.AgentInstructions,
             [.. output.Suggestions.Select(s => new SuggestionResult(s.Name, s.Summary, Results.Timestamp(s.UpdatedAt), s.SourceAgent, s.Branch, s.MatchesCurrentBranch))],
             new GitDriftResult(output.GitDrift.Status.ToString().ToLowerInvariant(), output.GitDrift.SavedCommit, output.GitDrift.CurrentCommit, output.GitDrift.AheadBy),
-            new FileChangesResult(
+            new GitFileChangesResult(
                 output.FileChanges.Status.ToString().ToLowerInvariant(),
                 output.FileChanges.Modified,
                 output.FileChanges.Deleted,
-                [.. output.FileChanges.Renamed.Select(r => new RenamedFileResult(r.From, r.To))],
+                [.. output.FileChanges.Renamed.Select(r => new GitRenamedFileResult(r.From, r.To))],
                 output.FileChanges.Uncertain)));
     }
 
