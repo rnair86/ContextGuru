@@ -249,6 +249,196 @@ public class ServerHostTests
     }
 
     [Fact]
+    public async Task Show_WithName_PrintsHeaderSummaryAndDelimitedBody()
+    {
+        using var dir = new TempDir();
+        var repo = dir.Sub("repo");
+        Directory.CreateDirectory(Path.Combine(repo, ".git"));
+        var db = Path.Combine(dir.Path, "c.db");
+        Migrations.Run(db);
+        var repoProject = new FileSystemProjectResolver().Resolve(null, [], repo);
+        var time = new FixedTimeProvider { Now = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero) };
+        var store = new SqliteContextStore(db, time);
+        store.Save(repoProject, "older-handoff", "Older summary", "OLDERBODYSECRET", null);
+        time.Now = new DateTimeOffset(2026, 1, 3, 4, 5, 6, TimeSpan.Zero);
+        store.Save(repoProject, "newer-handoff", "Newer summary", "NEWERBODYSECRET", "claude");
+
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--show", "older-handoff"], workingFolder: repo);
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(0, exit.ExitCode);
+        Assert.Equal("", exit.Stderr);
+        var lines = exit.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal("older-handoff  -  2026-01-02 03:04:05", lines[0]);
+        Assert.Equal("Older summary", lines[1]);
+        Assert.Matches(@"^<<<HANDOFF ([0-9a-f]+) BEGIN>>>$", lines[2]);
+        Assert.Contains("OLDERBODYSECRET", exit.Stdout);
+        Assert.Equal($"<<<HANDOFF {lines[2].Split(' ')[1]} END>>>", lines[^1].TrimEnd('\r'));
+        Assert.DoesNotContain("NEWERBODYSECRET", exit.Stdout);
+        Assert.DoesNotContain("Newer summary", exit.Stdout);
+        Assert.DoesNotContain("newer-handoff", exit.Stdout);
+    }
+
+    [Fact]
+    public async Task Show_WithOmittedName_PrintsLatest()
+    {
+        using var dir = new TempDir();
+        var repo = dir.Sub("repo");
+        Directory.CreateDirectory(Path.Combine(repo, ".git"));
+        var db = Path.Combine(dir.Path, "c.db");
+        Migrations.Run(db);
+        var repoProject = new FileSystemProjectResolver().Resolve(null, [], repo);
+        var time = new FixedTimeProvider { Now = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero) };
+        var store = new SqliteContextStore(db, time);
+        store.Save(repoProject, "older-handoff", "Older summary", "OLDERBODYSECRET", null);
+        time.Now = new DateTimeOffset(2026, 1, 3, 4, 5, 6, TimeSpan.Zero);
+        store.Save(repoProject, "newer-handoff", "Newer summary", "NEWERBODYSECRET", "claude");
+
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--show"], workingFolder: repo);
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(0, exit.ExitCode);
+        Assert.Equal("", exit.Stderr);
+        var lines = exit.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal("newer-handoff  claude  2026-01-03 04:05:06", lines[0]);
+        Assert.Equal("Newer summary", lines[1]);
+        Assert.Contains("NEWERBODYSECRET", exit.Stdout);
+        Assert.DoesNotContain("OLDERBODYSECRET", exit.Stdout);
+        Assert.DoesNotContain("Older summary", exit.Stdout);
+    }
+
+    [Fact]
+    public async Task Show_WithMissingName_ExitsOneWithErrorOnStderr()
+    {
+        using var dir = new TempDir();
+        var repo = dir.Sub("repo");
+        Directory.CreateDirectory(Path.Combine(repo, ".git"));
+        var db = Path.Combine(dir.Path, "c.db");
+        Migrations.Run(db);
+        var repoProject = new FileSystemProjectResolver().Resolve(null, [], repo);
+        var store = new SqliteContextStore(db, TimeProvider.System);
+        store.Save(repoProject, "existing-handoff", "Existing summary", "EXISTINGBODY", null);
+
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--show", "missing-handoff"], workingFolder: repo);
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(1, exit.ExitCode);
+        Assert.Equal("", exit.Stdout);
+        Assert.Contains("No handoff named 'missing-handoff' found.", exit.Stderr);
+    }
+
+    [Fact]
+    public async Task Show_WithOmittedNameAndNoHandoffs_ExitsOneWithErrorOnStderr()
+    {
+        using var dir = new TempDir();
+        var db = Path.Combine(dir.Path, "c.db");
+
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--show"], workingFolder: dir.Sub("work"));
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(1, exit.ExitCode);
+        Assert.Equal("", exit.Stdout);
+        Assert.Contains("No handoffs found.", exit.Stderr);
+    }
+
+    [Fact]
+    public async Task Show_WithNewerSchema_ExitsOneWithErrorOnStderr()
+    {
+        using var dir = new TempDir();
+        var db = Path.Combine(dir.Path, "c.db");
+        using (var c = Migrations.Open(db))
+        {
+            using var cmd = new SqliteCommand("PRAGMA user_version=99", c);
+            cmd.ExecuteNonQuery();
+        }
+
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--show"], workingFolder: dir.Sub("work"));
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(1, exit.ExitCode);
+        Assert.True(string.IsNullOrWhiteSpace(exit.Stdout), exit.Stdout);
+        Assert.Contains("schema is version 99", exit.Stderr);
+    }
+
+    [Fact]
+    public async Task Show_WithControlCharacters_SanitizesSummaryAndBody()
+    {
+        using var dir = new TempDir();
+        var repo = dir.Sub("repo");
+        Directory.CreateDirectory(Path.Combine(repo, ".git"));
+        var db = Path.Combine(dir.Path, "c.db");
+        Migrations.Run(db);
+        var repoProject = new FileSystemProjectResolver().Resolve(null, [], repo);
+        var time = new FixedTimeProvider { Now = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero) };
+        var store = new SqliteContextStore(db, time);
+        store.Save(repoProject, "esc\u001bhandoff", "bad\u001b[31mRED\u0007\u202E summary\nFAKE-LINE", "LINEONE\u001bX\nLINETWO\u0007Y\nTHREE\u202EZ\tTABBY", "evil\nFAKE-LINE");
+
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--show"], workingFolder: repo);
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(0, exit.ExitCode);
+        Assert.DoesNotContain("\u001b", exit.Stdout, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u0007", exit.Stdout, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u202E", exit.Stdout, StringComparison.Ordinal);
+        var lines = exit.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal("esc handoff  evil FAKE-LINE  2026-01-02 03:04:05", lines[0]);
+        Assert.Equal("bad [31mRED   summary FAKE-LINE", lines[1]);
+        Assert.Matches(@"^<<<HANDOFF ([0-9a-f]+) BEGIN>>>$", lines[2]);
+        Assert.Contains("LINEONE X", lines);
+        Assert.Contains("LINETWO Y", lines);
+        Assert.Contains("THREE Z\tTABBY", lines);
+        Assert.Equal($"<<<HANDOFF {lines[2].Split(' ')[1]} END>>>", lines[^1].TrimEnd('\r'));
+    }
+
+    [Fact]
+    public async Task Show_WithControlName_ExitsOneWithCleanStderr()
+    {
+        using var dir = new TempDir();
+        var db = Path.Combine(dir.Path, "c.db");
+
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--show", "bad\u001besc-name"], workingFolder: dir.Sub("work"));
+        var exit = await p.WaitForExitAsync();
+
+        Assert.Equal(1, exit.ExitCode);
+        Assert.Equal("", exit.Stdout);
+        Assert.DoesNotContain("\u001b", exit.Stderr, StringComparison.Ordinal);
+        Assert.Contains("bad esc-name", exit.Stderr);
+    }
+
+    [Fact]
+    public async Task BareShowForm_PrintsUsageToStderr_ExitCode2()
+    {
+        using var dir = new TempDir();
+        await using var p = ServerProcess.Start(Path.Combine(dir.Path, "c.db"), args: ["show"]);
+        var exit = await p.WaitForExitAsync();
+        Assert.Equal(2, exit.ExitCode);
+        Assert.Contains("handoffs --show", exit.Stderr);
+        Assert.Equal("", exit.Stdout);
+    }
+
+    [Fact]
+    public async Task ShowWithExtraArguments_PrintsUsageToStderr_ExitCode2()
+    {
+        using var dir = new TempDir();
+        await using var p = ServerProcess.Start(Path.Combine(dir.Path, "c.db"), args: ["handoffs", "--show", "some-name", "extra"]);
+        var exit = await p.WaitForExitAsync();
+        Assert.Equal(2, exit.ExitCode);
+        Assert.Contains("handoffs --show", exit.Stderr);
+        Assert.Equal("", exit.Stdout);
+    }
+
+    [Fact]
+    public async Task ShowWithoutDashes_PrintsUsageToStderr_ExitCode2()
+    {
+        using var dir = new TempDir();
+        await using var p = ServerProcess.Start(Path.Combine(dir.Path, "c.db"), args: ["handoffs", "show", "some-name"]);
+        var exit = await p.WaitForExitAsync();
+        Assert.Equal(2, exit.ExitCode);
+        Assert.Contains("handoffs --show", exit.Stderr);
+        Assert.Equal("", exit.Stdout);
+    }
+
+    [Fact]
     public async Task BareListForm_PrintsUsageToStderr_ExitCode2()
     {
         using var dir = new TempDir();

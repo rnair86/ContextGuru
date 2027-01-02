@@ -34,9 +34,21 @@ if (args is ["handoffs", "--list"])
     return await ContextLister.RunAsync(Console.Out, Console.Error);
 }
 
+if (args is ["handoffs", "--show"])
+{
+    Console.OutputEncoding = System.Text.Encoding.UTF8;
+    return await ContextShower.RunAsync(Console.Out, Console.Error, null);
+}
+
+if (args is ["handoffs", "--show", var showName])
+{
+    Console.OutputEncoding = System.Text.Encoding.UTF8;
+    return await ContextShower.RunAsync(Console.Out, Console.Error, showName);
+}
+
 if (args.Length > 0)
 {
-    Console.Error.WriteLine($"Usage: contextguru [--doctor | install|uninstall --agent {Installer.AgentChoices} | install --all [--dry-run] | doctor --agent {Installer.AgentChoices} | agents --list | handoffs --list]");
+    Console.Error.WriteLine($"Usage: contextguru [--doctor | install|uninstall --agent {Installer.AgentChoices} | install --all [--dry-run] | doctor --agent {Installer.AgentChoices} | agents --list | handoffs --list | handoffs --show [name]]");
     return 2;
 }
 
