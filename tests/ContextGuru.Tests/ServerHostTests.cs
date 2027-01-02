@@ -155,7 +155,7 @@ public class ServerHostTests
         store.Save(repoProject, "newer-handoff", "Newer summary", "NEWERBODYSECRET", "claude");
         store.Save(otherProject, "other-project-handoff", "Other summary", "OTHERBODYSECRET", "codex");
 
-        await using var p = ServerProcess.Start(db, args: ["list"], workingFolder: repo);
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--list"], workingFolder: repo);
         var exit = await p.WaitForExitAsync();
 
         Assert.Equal(0, exit.ExitCode);
@@ -182,7 +182,7 @@ public class ServerHostTests
             cmd.ExecuteNonQuery();
         }
 
-        await using var p = ServerProcess.Start(db, args: ["list"], workingFolder: dir.Sub("work"));
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--list"], workingFolder: dir.Sub("work"));
         var exit = await p.WaitForExitAsync();
 
         Assert.Equal(1, exit.ExitCode);
@@ -202,7 +202,7 @@ public class ServerHostTests
             cmd.ExecuteNonQuery();
         }
 
-        await using var p = ServerProcess.Start(db, args: ["list"], workingFolder: dir.Sub("work"));
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--list"], workingFolder: dir.Sub("work"));
         var exit = await p.WaitForExitAsync();
 
         Assert.Equal(1, exit.ExitCode);
@@ -222,7 +222,7 @@ public class ServerHostTests
         var store = new SqliteContextStore(db, TimeProvider.System);
         store.Save(project, "esc\u001bhandoff", "bad\u001b[31mRED\u0007\u202E summary", "## Goal\nx", "evil\nFAKE-LINE");
 
-        await using var p = ServerProcess.Start(db, args: ["list"], workingFolder: repo);
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--list"], workingFolder: repo);
         var exit = await p.WaitForExitAsync();
 
         Assert.Equal(0, exit.ExitCode);
@@ -241,10 +241,32 @@ public class ServerHostTests
         using var dir = new TempDir();
         var db = Path.Combine(dir.Path, "c.db");
 
-        await using var p = ServerProcess.Start(db, args: ["list"], workingFolder: dir.Sub("work"));
+        await using var p = ServerProcess.Start(db, args: ["handoffs", "--list"], workingFolder: dir.Sub("work"));
         var exit = await p.WaitForExitAsync();
 
         Assert.Equal(0, exit.ExitCode);
         Assert.Contains("No handoffs found.", exit.Stdout);
+    }
+
+    [Fact]
+    public async Task BareListForm_PrintsUsageToStderr_ExitCode2()
+    {
+        using var dir = new TempDir();
+        await using var p = ServerProcess.Start(Path.Combine(dir.Path, "c.db"), args: ["list"]);
+        var exit = await p.WaitForExitAsync();
+        Assert.Equal(2, exit.ExitCode);
+        Assert.Contains("handoffs --list", exit.Stderr);
+        Assert.Equal("", exit.Stdout);
+    }
+
+    [Fact]
+    public async Task HandoffsWithoutListFlag_PrintsUsageToStderr_ExitCode2()
+    {
+        using var dir = new TempDir();
+        await using var p = ServerProcess.Start(Path.Combine(dir.Path, "c.db"), args: ["handoffs"]);
+        var exit = await p.WaitForExitAsync();
+        Assert.Equal(2, exit.ExitCode);
+        Assert.Contains("handoffs --list", exit.Stderr);
+        Assert.Equal("", exit.Stdout);
     }
 }
