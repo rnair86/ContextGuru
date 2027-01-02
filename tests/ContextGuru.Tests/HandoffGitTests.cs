@@ -499,7 +499,7 @@ public sealed class HandoffGitTests : IDisposable
     [Fact]
     public void ClassifyWorktree_CopyDestinationInBaseline_IsUncertainNotRenamed()
     {
-        // git status has no copy-detection switch, so no real status run emits a C entry; feed the classifier the porcelain shape directly.
+        // git status only emits C entries when status.renames=copies is configured; feed the classifier the porcelain shape directly instead of depending on repo config.
         var baseline = new HashSet<string>(StringComparer.Ordinal) { "copy.txt" };
         var classified = new HashSet<string>(StringComparer.Ordinal);
         List<string> deleted = [];

@@ -564,7 +564,7 @@ public partial class ContextOperationsTests
             LastCompareFilesProjectPath = projectPath;
             LastCompareFilesSavedCommit = savedCommit;
             LastCompareFilesBaseline = savedChangedPaths;
-            return fileChanges ?? new GitFileChanges(GitFileChangesStatus.Unknown, [], [], [], []);
+            return fileChanges ?? GitFileChanges.Unknown;
         }
     }
 
