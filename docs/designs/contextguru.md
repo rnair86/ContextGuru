@@ -252,6 +252,8 @@ The server logs through `Microsoft.Extensions.Logging` at Information level, and
 *   If the database file does not exist yet, it prints "not created yet (created on first save)" for the schema version and "skipped" for the write test.
 *   The exit code is 0 when every check passes and 1 when any check fails. It does not start the MCP host.
 
+`contextguru list` prints the current project's handoffs newest first, one line each as `<name>  <source agent or ->  <yyyy-MM-dd HH:mm:ss UTC>  <summary>`, without bodies. It reuses the `list_contexts` operation from the current folder. With no handoffs it prints `No handoffs found.` and exits 0. A store or migration failure prints the error to stderr and exits 1.
+
 ### Installation
 
 `contextguru install --agent claude|codex|cursor|antigravity|opencode|grok|muse` registers the MCP server in that agent's configuration and writes the four command files from templates stored in the tool, so the files come from one source. `contextguru uninstall --agent claude|codex|cursor|antigravity|opencode|grok|muse` removes them. A missing or unknown `--agent`, or any other first argument, prints usage to stderr and exits with code 2. The parser is hand-written.
