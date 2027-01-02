@@ -114,6 +114,11 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
         }
 
         var baseline = new HashSet<string>(savedChangedPaths.Paths, StringComparer.Ordinal);
+        if (baseline.Count == 0)
+        {
+            // Nothing was recorded at save time, so there is nothing to intersect; Git is not consulted.
+            return new GitFileChanges(GitFileChangesStatus.Known, [], [], [], []);
+        }
 
         var (gitPath, environment) = FindGit(projectPath);
         if (gitPath is null || environment is null)
@@ -188,11 +193,8 @@ public sealed class HandoffGit(string? searchPath = null, TimeSpan? timeout = nu
                 Encoding.UTF8);
             return (output.ExitCode, output.Stdout);
         }
-        catch (OutputLimitExceededException)
-        {
-            throw;
-        }
-        catch (Exception e) when (e is Win32Exception or IOException or OperationCanceledException or InvalidOperationException)
+        // Overflow (an IOException subclass) is excluded so it propagates to the caller.
+        catch (Exception e) when (e is Win32Exception or (IOException and not OutputLimitExceededException) or OperationCanceledException or InvalidOperationException)
         {
             return (-1, "");
         }

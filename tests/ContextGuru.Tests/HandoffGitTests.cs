@@ -448,7 +448,7 @@ public sealed class HandoffGitTests : IDisposable
     }
 
     [Fact]
-    public void CompareFiles_EmptyBaselineWithoutRepository_ReturnsUnknown()
+    public void CompareFiles_EmptyBaselineWithoutRepository_ReturnsKnownEmpty()
     {
         var plain = _dir.Sub("plain-empty");
         Directory.CreateDirectory(plain);
@@ -456,7 +456,29 @@ public sealed class HandoffGitTests : IDisposable
 
         var result = reader.CompareFiles(plain, new string('a', 40), new GitChangedPaths([]));
 
-        Assert.Equal(GitFileChangesStatus.Unknown, result.Status);
+        Assert.Equal(GitFileChangesStatus.Known, result.Status);
+        Assert.Empty(result.Modified);
+        Assert.Empty(result.Deleted);
+        Assert.Empty(result.Renamed);
+        Assert.Empty(result.Uncertain);
+    }
+
+    [Fact]
+    public void CompareFiles_CommittedCopy_ReportsDestinationModifiedNotRenamed()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        RunGit(repo, "config", "diff.renames", "copies");
+        File.Copy(Path.Combine(repo, "file.txt"), Path.Combine(repo, "copy.txt"));
+        RunGit(repo, "add", "copy.txt");
+        RunGit(repo, "-c", "commit.gpgsign=false", "commit", "-m", "copy");
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths(["copy.txt"]));
+
+        Assert.Equal(GitFileChangesStatus.Known, result.Status);
+        Assert.Equal(["copy.txt"], result.Modified);
+        Assert.Empty(result.Renamed);
     }
 
     [Fact]

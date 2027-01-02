@@ -13,13 +13,13 @@ public static partial class HandoffTemplate
     public const int MaxChangedPaths = 50;
     public const string GitRevisionHeading = "Git revision (v1)";
     public const string LinksHeading = "Links";
-    const string PathEntryPrefix = "\n  - ";
-    const string TruncatedPathsLine = "\n  - ... (truncated)";
+    const string ChangedPathEntryPrefix = "  - ";
+    const string TruncatedEntryText = "... (truncated)";
+    const string PathEntryPrefix = "\n" + ChangedPathEntryPrefix;
+    const string TruncatedPathsLine = PathEntryPrefix + TruncatedEntryText;
     const string BranchLinePrefix = "- Branch:";
     const string CommitLinePrefix = "- Commit:";
     const string ChangedPathsLinePrefix = "- Changed paths:";
-    const string ChangedPathEntryPrefix = "  - ";
-    const string TruncatedEntryText = "... (truncated)";
 
     static readonly string[] Required = ["Goal", "Done", "Decisions", "Open tasks", "Next steps"];
     const string RequiredList = "Goal, Done, Decisions, Open tasks, Next steps";
