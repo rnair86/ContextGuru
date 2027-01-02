@@ -8,6 +8,8 @@ public sealed record ContextRecord(string Name, string Summary, string Body, str
 
 public sealed record ContextListItem(string Name, string Summary, DateTimeOffset UpdatedAt, string? SourceAgent);
 
+public sealed record ContextHistoryItem(int Revision, string Summary, string Body, string? SourceAgent, DateTimeOffset ArchivedAt);
+
 public sealed record SaveResult(string Name, bool Overwritten, DateTimeOffset? PreviousUpdatedAt, string? PreviousSummary);
 
 public sealed record ValidationError(string Field, string Message);

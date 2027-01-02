@@ -6,7 +6,7 @@ namespace ContextGuru.Infrastructure.Storage;
 /// <summary>Opens the database and brings its schema up to date, tracked in PRAGMA user_version.</summary>
 public static class Migrations
 {
-    // Index i holds migration i + 1. Add migration 2 as one more entry.
+    // Index i holds migration i + 1. Add the next migration as one more entry.
     static readonly string[] Steps =
     [
         """
@@ -25,6 +25,18 @@ public static class Migrations
         );
         CREATE INDEX contexts_latest ON contexts(project_key, updated_at DESC, id DESC);
         """,
+        """
+        CREATE TABLE context_history(
+          id INTEGER PRIMARY KEY,
+          context_id INTEGER NOT NULL REFERENCES contexts(id) ON DELETE CASCADE,
+          revision INTEGER NOT NULL,
+          summary TEXT NOT NULL,
+          body TEXT NOT NULL,
+          source_agent TEXT,
+          archived_at TEXT NOT NULL,
+          UNIQUE(context_id, revision)
+        );
+        """,
     ];
 
     public static int Latest => Steps.Length;
@@ -36,6 +48,9 @@ public static class Migrations
         var c = new SqliteConnection(builder.ConnectionString);
         c.Open();
         Exec(c, "PRAGMA busy_timeout=5000");
+
+        // SQLite ignores foreign keys unless enabled per connection; history cascade depends on it.
+        Exec(c, "PRAGMA foreign_keys=ON");
         return c;
     }
 

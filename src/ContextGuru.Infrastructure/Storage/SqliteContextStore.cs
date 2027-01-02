@@ -71,6 +71,21 @@ public sealed class SqliteContextStore(string dbPath, TimeProvider time) : ICont
                 }
             }
 
+            // Snapshot the current row before it is replaced, in the same transaction as the UPDATE below.
+            if (previousSummary is not null)
+            {
+                using var archive = new SqliteCommand(
+                    """
+                    INSERT INTO context_history(context_id, revision, summary, body, source_agent, archived_at)
+                    SELECT id, COALESCE((SELECT MAX(revision) FROM context_history WHERE context_id = contexts.id), 0) + 1, summary, body, source_agent, @now
+                    FROM contexts WHERE project_key = @key AND name = @name
+                    """, c, tx);
+                archive.Parameters.AddWithValue("@key", project.Key);
+                archive.Parameters.AddWithValue("@name", finalName);
+                archive.Parameters.AddWithValue("@now", stamp);
+                archive.ExecuteNonQuery();
+            }
+
             // An overwrite keeps id and created_at.
             var sql = previousSummary is null
                 ? "INSERT INTO contexts(project_key, project_path, project_name, name, summary, body, source_agent, created_at, updated_at) VALUES (@key, @path, @pname, @name, @summary, @body, @agent, @now, @now)"
@@ -140,6 +155,27 @@ public sealed class SqliteContextStore(string dbPath, TimeProvider time) : ICont
                 records.Add(ReadRecordRow(r));
             }
             return (IReadOnlyList<ContextRecord>)records;
+        });
+
+    public IReadOnlyList<ContextHistoryItem> GetHistory(ProjectInfo project, string name) =>
+        ExecuteRead(c =>
+        {
+            using var cmd = new SqliteCommand(
+                """
+                SELECT h.revision, h.summary, h.body, h.source_agent, h.archived_at
+                FROM context_history h JOIN contexts x ON x.id = h.context_id
+                WHERE x.project_key = @key AND x.name = @name
+                ORDER BY h.revision ASC
+                """, c);
+            cmd.Parameters.AddWithValue("@key", project.Key);
+            cmd.Parameters.AddWithValue("@name", name);
+            using var r = cmd.ExecuteReader();
+            var items = new List<ContextHistoryItem>();
+            while (r.Read())
+            {
+                items.Add(new ContextHistoryItem(r.GetInt32(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), Parse(r.GetString(4))));
+            }
+            return (IReadOnlyList<ContextHistoryItem>)items;
         });
 
     public ContextRecord? Remove(ProjectInfo project, string name) =>

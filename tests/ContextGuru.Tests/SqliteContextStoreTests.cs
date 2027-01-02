@@ -194,6 +194,65 @@ public sealed class SqliteContextStoreTests : IDisposable
     }
 
     [Fact]
+    public void Save_Overwrite_ArchivesTwoPreviousVersionsOrdered()
+    {
+        time.Now = T0;
+        store.Save(P, "auth", "v1 summary", "v1 body", "claude");
+        time.Now = T0.AddMinutes(5);
+        store.Save(P, "auth", "v2 summary", "v2 body", "codex");
+        time.Now = T0.AddMinutes(10);
+        store.Save(P, "auth", "v3 summary", "v3 body", null);
+
+        var history = store.GetHistory(P, "auth");
+        Assert.Equal(2, history.Count);
+        Assert.Equal(1, history[0].Revision);
+        Assert.Equal(("v1 summary", "v1 body", "claude"), (history[0].Summary, history[0].Body, history[0].SourceAgent));
+        Assert.Equal(T0.AddMinutes(5), history[0].ArchivedAt); // archived when v2 was saved
+        Assert.Equal(2, history[1].Revision);
+        Assert.Equal(("v2 summary", "v2 body", "codex"), (history[1].Summary, history[1].Body, history[1].SourceAgent));
+        Assert.Equal(T0.AddMinutes(10), history[1].ArchivedAt); // archived when v3 was saved
+    }
+
+    [Fact]
+    public void Save_Overwrite_HistoryAndCurrentAreAtomic()
+    {
+        // After two saves, history has one entry and current is v2.
+        // After remove, history is also gone (CASCADE).
+        time.Now = T0;
+        store.Save(P, "auth", "v1 summary", "v1 body", null);
+        time.Now = T0.AddMinutes(5);
+        store.Save(P, "auth", "v2 summary", "v2 body", null);
+
+        Assert.Single(store.GetHistory(P, "auth"));
+        Assert.Equal("v2 summary", store.Get(P, "auth")!.Summary);
+
+        // Remove cascades history
+        store.Remove(P, "auth");
+        Assert.Empty(store.GetHistory(P, "auth"));
+    }
+
+    [Fact]
+    public void Remove_DeletesHistoryRowsFromTable()
+    {
+        // GetHistory joins contexts, so only a raw count proves the cascade actually ran.
+        store.Save(P, "auth", "v1", "b1", null);
+        store.Save(P, "auth", "v2", "b2", null);
+        store.Remove(P, "auth");
+
+        using var c = Migrations.Open(db);
+        using var cmd = new SqliteCommand("SELECT count(*) FROM context_history", c);
+        Assert.Equal(0L, cmd.ExecuteScalar());
+    }
+
+    [Fact]
+    public void GetHistory_NewRecord_ReturnsEmpty()
+    {
+        store.Save(P, "auth", "s", "b", null);
+        Assert.Empty(store.GetHistory(P, "auth"));
+        Assert.Empty(store.GetHistory(P, "missing"));
+    }
+
+    [Fact]
     public void Save_StoresUtcMillisecondTextAndTruncatesTicks()
     {
         // 12:30:05.1239999 at +02:00 is 10:30:05.123 UTC after truncation.

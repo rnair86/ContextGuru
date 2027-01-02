@@ -605,7 +605,7 @@ public sealed partial class StdioToolTests : IAsyncLifetime
             using var cmd = new SqliteCommand("PRAGMA user_version=99", c);
             cmd.ExecuteNonQuery();
         }
-        const string expected = "The database schema is version 99, but this tool supports up to 1. Update this tool's install.";
+        var expected = $"The database schema is version 99, but this tool supports up to {Migrations.Latest}. Update this tool's install.";
         var save = await Save();
         Assert.True(save.IsError);
         Assert.Equal(expected, Text(save));

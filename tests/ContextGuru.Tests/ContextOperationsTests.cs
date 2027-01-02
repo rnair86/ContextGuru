@@ -665,6 +665,9 @@ public partial class ContextOperationsTests
         public IReadOnlyList<ContextRecord> ListWithBodies(ProjectInfo project) =>
             ThrowOnCall is not null ? throw ThrowOnCall : Ordered();
 
+        public IReadOnlyList<ContextHistoryItem> GetHistory(ProjectInfo project, string name) =>
+            ThrowOnCall is not null ? throw ThrowOnCall : [];
+
         // Newest first, later-seeded first on ties, matching the real store's updated_at DESC, id DESC order.
         List<ContextRecord> Ordered() =>
             [.. SavedRecords.Values.Select((r, i) => (Record: r, Index: i))

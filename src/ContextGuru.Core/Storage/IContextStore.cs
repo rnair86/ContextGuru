@@ -20,6 +20,9 @@ public interface IContextStore
     /// <summary>Full records including bodies, newest first, read in one query so a caller sees one consistent snapshot.</summary>
     IReadOnlyList<ContextRecord> ListWithBodies(ProjectInfo project);
 
+    /// <summary>Returns history snapshots for a named handoff, oldest revision first. Empty if no history.</summary>
+    IReadOnlyList<ContextHistoryItem> GetHistory(ProjectInfo project, string name);
+
     /// <summary>Returns the deleted record, or null if there was none.</summary>
     ContextRecord? Remove(ProjectInfo project, string name);
 }

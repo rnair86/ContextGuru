@@ -62,7 +62,7 @@ public sealed partial class MigrationTests
             Scalar(c, "DROP TABLE contexts");
         }
         var ex = Assert.Throws<SchemaTooNewException>(() => Migrations.Run(db));
-        Assert.Equal((99, 1), (ex.Found, ex.Supported));
+        Assert.Equal((99, Migrations.Latest), (ex.Found, ex.Supported));
         using var c2 = Migrations.Open(db);
         Assert.Equal(99, Migrations.ReadUserVersion(c2));
         Assert.Equal(0L, Scalar(c2, "SELECT count(*) FROM sqlite_master WHERE name = 'contexts'"));

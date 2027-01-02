@@ -198,7 +198,7 @@ public class ServerHostTests
         // At the latest schema version with no tables: migration is a no-op, so the store read itself fails.
         using (var c = Migrations.Open(db))
         {
-            using var cmd = new SqliteCommand("PRAGMA user_version=1", c);
+            using var cmd = new SqliteCommand($"PRAGMA user_version={Migrations.Latest}", c);
             cmd.ExecuteNonQuery();
         }
 
