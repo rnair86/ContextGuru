@@ -638,6 +638,15 @@ public partial class ContextOperationsTests
                 ? throw ThrowOnCall
                 : [.. Ordered().Select(r => new ContextListItem(r.Name, r.Summary, r.UpdatedAt, r.SourceAgent))];
 
+        public IReadOnlyList<ContextListItem> Search(ProjectInfo project, string query) =>
+            ThrowOnCall is not null
+                ? throw ThrowOnCall
+                : [.. Ordered()
+                    .Where(r => r.Name.Contains(query, StringComparison.Ordinal)
+                        || r.Summary.Contains(query, StringComparison.Ordinal)
+                        || r.Body.Contains(query, StringComparison.Ordinal))
+                    .Select(r => new ContextListItem(r.Name, r.Summary, r.UpdatedAt, r.SourceAgent))];
+
         public IReadOnlyList<ContextRecord> ListWithBodies(ProjectInfo project) =>
             ThrowOnCall is not null ? throw ThrowOnCall : Ordered();
 

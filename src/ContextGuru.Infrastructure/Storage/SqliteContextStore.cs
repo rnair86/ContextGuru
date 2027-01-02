@@ -120,6 +120,21 @@ public sealed class SqliteContextStore(string dbPath, TimeProvider time) : ICont
             return (IReadOnlyList<ContextListItem>)items;
         });
 
+    public IReadOnlyList<ContextListItem> Search(ProjectInfo project, string query) =>
+        ExecuteRead(c =>
+        {
+            using var cmd = new SqliteCommand("SELECT name, summary, updated_at, source_agent FROM contexts WHERE project_key = @key AND (instr(name, @q) > 0 OR instr(summary, @q) > 0 OR instr(body, @q) > 0) ORDER BY updated_at DESC, id DESC", c);
+            cmd.Parameters.AddWithValue("@key", project.Key);
+            cmd.Parameters.AddWithValue("@q", query);
+            using var r = cmd.ExecuteReader();
+            var items = new List<ContextListItem>();
+            while (r.Read())
+            {
+                items.Add(new ContextListItem(r.GetString(0), r.GetString(1), Parse(r.GetString(2)), r.IsDBNull(3) ? null : r.GetString(3)));
+            }
+            return (IReadOnlyList<ContextListItem>)items;
+        });
+
     public IReadOnlyList<ContextRecord> ListWithBodies(ProjectInfo project) =>
         ExecuteRead(c =>
         {
