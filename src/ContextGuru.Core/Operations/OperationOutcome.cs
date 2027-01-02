@@ -47,7 +47,7 @@ public sealed record FoundContext(ContextRecord Record, string WrappedBody, stri
 
 public sealed record SuggestedContext(string Name, string Summary, DateTimeOffset UpdatedAt, string? SourceAgent, string? Branch, bool MatchesCurrentBranch);
 
-public sealed record GetContextOutput(ProjectInfo Project, FoundContext? Found, IReadOnlyList<SuggestedContext> Suggestions, GitRevisionDrift GitDrift);
+public sealed record GetContextOutput(ProjectInfo Project, FoundContext? Found, IReadOnlyList<SuggestedContext> Suggestions, GitRevisionDrift GitDrift, GitFileChanges FileChanges);
 
 public sealed record ListContextsOutput(ProjectInfo Project, IReadOnlyList<ContextListItem> Items);
 

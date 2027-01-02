@@ -55,7 +55,7 @@ public sealed class ContextTools(ContextOperations operations, ILogger<ContextTo
     }
 
     [McpServerTool(Name = "get_context", ReadOnly = true)]
-    [Description("Get a saved handoff for the current project: the one with the given name, or the latest. The result also lists the project's other handoffs as suggestions, exact current-branch matches first, and reports git_drift against the saved Git revision. Follow agent_instructions in the result.")]
+    [Description("Get a saved handoff for the current project: the one with the given name, or the latest. The result also lists the project's other handoffs as suggestions, exact current-branch matches first, and reports git_drift and file_changes against the saved Git revision. Follow agent_instructions in the result.")]
     public async Task<CallToolResult> GetContext(
         McpServer server,
         [Description("Optional name. Defaults to the latest handoff.")] string? name = null,
@@ -84,7 +84,13 @@ public sealed class ContextTools(ContextOperations operations, ILogger<ContextTo
             ProjectResult.From(output.Project),
             found.AgentInstructions,
             [.. output.Suggestions.Select(s => new SuggestionResult(s.Name, s.Summary, Results.Timestamp(s.UpdatedAt), s.SourceAgent, s.Branch, s.MatchesCurrentBranch))],
-            new GitDriftResult(output.GitDrift.Status.ToString().ToLowerInvariant(), output.GitDrift.SavedCommit, output.GitDrift.CurrentCommit, output.GitDrift.AheadBy)));
+            new GitDriftResult(output.GitDrift.Status.ToString().ToLowerInvariant(), output.GitDrift.SavedCommit, output.GitDrift.CurrentCommit, output.GitDrift.AheadBy),
+            new GitFileChangesResult(
+                output.FileChanges.Status.ToString().ToLowerInvariant(),
+                output.FileChanges.Modified,
+                output.FileChanges.Deleted,
+                [.. output.FileChanges.Renamed.Select(r => new GitRenamedFileResult(r.From, r.To))],
+                output.FileChanges.Uncertain)));
     }
 
     [McpServerTool(Name = "list_contexts", ReadOnly = true)]

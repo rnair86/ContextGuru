@@ -240,6 +240,294 @@ public sealed class HandoffGitTests : IDisposable
     }
 
     [Fact]
+    public void CompareFiles_CommittedModifiedAndDeleted_ClassifiedSeparatelyAndExcludesUnrelated()
+    {
+        var repo = InitRepo();
+        CommitNewFile(repo, "a.txt", "a");
+        CommitNewFile(repo, "b.txt", "b");
+        CommitNewFile(repo, "unrelated.txt", "u");
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        File.WriteAllText(Path.Combine(repo, "a.txt"), "changed");
+        File.Delete(Path.Combine(repo, "b.txt"));
+        File.WriteAllText(Path.Combine(repo, "unrelated.txt"), "changed too");
+        RunGit(repo, "add", "-A");
+        RunGit(repo, "-c", "commit.gpgsign=false", "commit", "-m", "change");
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths(["a.txt", "b.txt"]));
+
+        Assert.Equal(GitFileChangesStatus.Known, result.Status);
+        Assert.Equal(["a.txt"], result.Modified);
+        Assert.Equal(["b.txt"], result.Deleted);
+        Assert.Empty(result.Renamed);
+        Assert.Empty(result.Uncertain);
+    }
+
+    [Fact]
+    public void CompareFiles_CommittedRename_Reported()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        RunGit(repo, "mv", "file.txt", "moved.txt");
+        RunGit(repo, "-c", "commit.gpgsign=false", "commit", "-m", "rename");
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths(["file.txt"]));
+
+        Assert.Equal(GitFileChangesStatus.Known, result.Status);
+        var renamed = Assert.Single(result.Renamed);
+        Assert.Equal("file.txt", renamed.From);
+        Assert.Equal("moved.txt", renamed.To);
+        Assert.Empty(result.Modified);
+        Assert.Empty(result.Deleted);
+    }
+
+    [Fact]
+    public void CompareFiles_InvalidSavedCommit_ReturnsUnknown()
+    {
+        var repo = InitRepo();
+        var reader = new HandoffGit();
+        var baseline = new GitChangedPaths(["file.txt"]);
+
+        Assert.Equal(GitFileChangesStatus.Unknown, reader.CompareFiles(repo, "main", baseline).Status);
+        Assert.Equal(GitFileChangesStatus.Unknown, reader.CompareFiles(repo, new string('f', 40), baseline).Status);
+        Assert.Equal(GitFileChangesStatus.Unknown, reader.CompareFiles(repo, null, baseline).Status);
+    }
+
+    [Fact]
+    public void CompareFiles_NullBaseline_ReturnsUnknown()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, null);
+
+        Assert.Equal(GitFileChangesStatus.Unknown, result.Status);
+        Assert.Empty(result.Modified);
+        Assert.Empty(result.Deleted);
+        Assert.Empty(result.Renamed);
+        Assert.Empty(result.Uncertain);
+    }
+
+    [Fact]
+    public void CompareFiles_TruncatedBaseline_ReturnsUnknown()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths(["file.txt"], Truncated: true));
+
+        Assert.Equal(GitFileChangesStatus.Unknown, result.Status);
+        Assert.Empty(result.Modified);
+    }
+
+    [Fact]
+    public void CompareFiles_NoRepository_ReturnsUnknown()
+    {
+        var plain = _dir.Sub("plain");
+        Directory.CreateDirectory(plain);
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(plain, new string('a', 40), new GitChangedPaths(["file.txt"]));
+
+        Assert.Equal(GitFileChangesStatus.Unknown, result.Status);
+    }
+
+    [Fact]
+    public void CompareFiles_WorktreeOnlyDirtyBaselinePath_IsUncertain()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        File.WriteAllText(Path.Combine(repo, "file.txt"), "dirty");
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths(["file.txt"]));
+
+        Assert.Equal(GitFileChangesStatus.Known, result.Status);
+        Assert.Equal(["file.txt"], result.Uncertain);
+        Assert.Empty(result.Modified);
+        Assert.Empty(result.Deleted);
+    }
+
+    [Fact]
+    public void CompareFiles_WorktreeDeletedBaselinePath_IsDeleted()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        File.Delete(Path.Combine(repo, "file.txt"));
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths(["file.txt"]));
+
+        Assert.Equal(GitFileChangesStatus.Known, result.Status);
+        Assert.Equal(["file.txt"], result.Deleted);
+        Assert.Empty(result.Uncertain);
+    }
+
+    [Fact]
+    public void CompareFiles_StagedRename_IsRenamed()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        RunGit(repo, "mv", "file.txt", "moved.txt");
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths(["file.txt"]));
+
+        Assert.Equal(GitFileChangesStatus.Known, result.Status);
+        var renamed = Assert.Single(result.Renamed);
+        Assert.Equal("file.txt", renamed.From);
+        Assert.Equal("moved.txt", renamed.To);
+        Assert.Empty(result.Uncertain);
+    }
+
+    [Fact]
+    public void CompareFiles_EmptyBaseline_ReturnsKnownEmpty()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        CommitNewFile(repo, "second.txt", "second");
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths([]));
+
+        Assert.Equal(GitFileChangesStatus.Known, result.Status);
+        Assert.Empty(result.Modified);
+        Assert.Empty(result.Deleted);
+        Assert.Empty(result.Renamed);
+        Assert.Empty(result.Uncertain);
+    }
+
+    [Fact]
+    public void CompareFiles_CommittedRenameIntoBaselinePath_Reported()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        RunGit(repo, "mv", "file.txt", "moved.txt");
+        RunGit(repo, "-c", "commit.gpgsign=false", "commit", "-m", "rename");
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths(["moved.txt"]));
+
+        Assert.Equal(GitFileChangesStatus.Known, result.Status);
+        var renamed = Assert.Single(result.Renamed);
+        Assert.Equal("file.txt", renamed.From);
+        Assert.Equal("moved.txt", renamed.To);
+    }
+
+    [Fact]
+    public void CompareFiles_CommittedModifiedThenDirtied_OnlyModified()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        CommitNewFile(repo, "file.txt", "committed change");
+        File.WriteAllText(Path.Combine(repo, "file.txt"), "dirty again");
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths(["file.txt"]));
+
+        Assert.Equal(GitFileChangesStatus.Known, result.Status);
+        Assert.Equal(["file.txt"], result.Modified);
+        Assert.Empty(result.Uncertain);
+    }
+
+    [Fact]
+    public void CompareFiles_CommittedAdd_ReportedModified()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        CommitNewFile(repo, "added-later.txt", "added");
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths(["added-later.txt"]));
+
+        Assert.Equal(GitFileChangesStatus.Known, result.Status);
+        Assert.Equal(["added-later.txt"], result.Modified);
+    }
+
+    [Fact]
+    public void CompareFiles_EmptyBaselineWithoutRepository_ReturnsKnownEmpty()
+    {
+        var plain = _dir.Sub("plain-empty");
+        Directory.CreateDirectory(plain);
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(plain, new string('a', 40), new GitChangedPaths([]));
+
+        Assert.Equal(GitFileChangesStatus.Known, result.Status);
+        Assert.Empty(result.Modified);
+        Assert.Empty(result.Deleted);
+        Assert.Empty(result.Renamed);
+        Assert.Empty(result.Uncertain);
+    }
+
+    [Fact]
+    public void CompareFiles_CommittedCopy_ReportsDestinationModifiedNotRenamed()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        RunGit(repo, "config", "diff.renames", "copies");
+        File.Copy(Path.Combine(repo, "file.txt"), Path.Combine(repo, "copy.txt"));
+        RunGit(repo, "add", "copy.txt");
+        RunGit(repo, "-c", "commit.gpgsign=false", "commit", "-m", "copy");
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths(["copy.txt"]));
+
+        Assert.Equal(GitFileChangesStatus.Known, result.Status);
+        Assert.Equal(["copy.txt"], result.Modified);
+        Assert.Empty(result.Renamed);
+    }
+
+    [Fact]
+    public void CompareFiles_StagedDeletedBaselinePath_IsDeleted()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        RunGit(repo, "rm", "--quiet", "file.txt");
+        var reader = new HandoffGit();
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths(["file.txt"]));
+
+        Assert.Equal(GitFileChangesStatus.Known, result.Status);
+        Assert.Equal(["file.txt"], result.Deleted);
+        Assert.Empty(result.Uncertain);
+    }
+
+    [Fact]
+    public void ClassifyWorktree_CopyDestinationInBaseline_IsUncertainNotRenamed()
+    {
+        // git status only emits C entries when status.renames=copies is configured; feed the classifier the porcelain shape directly instead of depending on repo config.
+        var baseline = new HashSet<string>(StringComparer.Ordinal) { "copy.txt" };
+        var classified = new HashSet<string>(StringComparer.Ordinal);
+        List<string> deleted = [];
+        List<GitRenamedFile> renamed = [];
+
+        var ok = HandoffGit.ClassifyWorktree("C  copy.txt\0file.txt\0", baseline, classified, deleted, renamed, out var uncertain);
+
+        Assert.True(ok);
+        Assert.Equal(["copy.txt"], uncertain);
+        Assert.Empty(renamed);
+        Assert.Empty(deleted);
+    }
+
+    [Fact]
+    public void CompareFiles_DiffOverflow_ReturnsUnknown()
+    {
+        var repo = InitRepo();
+        var saved = RunGit(repo, "rev-parse", "--verify", "HEAD");
+        CommitNewFile(repo, "file.txt", "committed change");
+        var reader = new HandoffGit { StatusOutputLimitChars = 8 };
+
+        var result = reader.CompareFiles(repo, saved, new GitChangedPaths(["file.txt"]));
+
+        Assert.Equal(GitFileChangesStatus.Unknown, result.Status);
+        Assert.Empty(result.Modified);
+    }
+
+    [Fact]
     public void Read_WhenGitUnavailable_ReturnsNull()
     {
         var repo = InitRepo();
